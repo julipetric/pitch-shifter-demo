@@ -1,0 +1,43 @@
+name: Live demo
+
+# Availability check of the hosted instance; its status badge is shown in the README.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/live-demo.yml']
+
+permissions:
+  contents: read
+
+env:
+  FRONTEND_URL: https://red-bay-079c0471e.4.azurestaticapps.net
+  API_URL: https://pitch-shifter-demo-api.azurewebsites.net
+  # The API runs on a free App Service plan, which cold-starts after idle time:
+  # requests get a long timeout and are retried.
+  CURL: curl -fsS --max-time 90 --retry 4 --retry-delay 15 --retry-all-errors
+
+jobs:
+  check:
+    name: Hosted frontend and API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Frontend serves the app shell
+        run: |
+          $CURL -o index.html "$FRONTEND_URL/"
+          grep -q '<app-root' index.html
+
+      - name: API is healthy
+        run: |
+          $CURL -o health.json "$API_URL/health"
+          grep -q '"ok"' health.json
+
+      - name: API answers the frontend origin
+        run: |
+          $CURL -D headers.txt -o metadata.json -H "Origin: $FRONTEND_URL" \
+            "$API_URL/api/audio/metadata?tempoPercent=80"
+          grep -qiF "access-control-allow-origin: $FRONTEND_URL" headers.txt
+          grep -q processedDurationSeconds metadata.json

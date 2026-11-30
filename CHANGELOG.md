@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/). Entries are grouped by
 milestone and dated from the git history.
 
+## [2026-11-30] Live demo
+
+### Added
+- Links to the hosted app and its Swagger UI in the README.
+- GitHub Actions workflow (`.github/workflows/live-demo.yml`) that checks the hosted frontend, the API health endpoint and the cross-origin metadata request every six hours, with its status badge in the README.
+
 ## [2026-11-21] Frontend redesign
 
 ### Added

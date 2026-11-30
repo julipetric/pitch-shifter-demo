@@ -1,6 +1,11 @@
 # Pitch Shifter Demo
 
 [![CI](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/ci.yml)
+[![Live demo](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml/badge.svg)](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml)
+
+**[▶ Open the live demo](https://red-bay-079c0471e.4.azurestaticapps.net)** ·
+[API (Swagger)](https://pitch-shifter-demo-api.azurewebsites.net/swagger) ·
+hosted on Azure's free tier, so the first request after idle time can take around 20 seconds.
 
 Change the pitch and tempo of a track on the server while it streams, and see what the processing does:
 the original and processed waveforms one above the other, coloured by frequency, under a live
@@ -241,11 +246,12 @@ frontend transport, waveform analyzer, ...) and `openspec/changes/archive/` the 
 
 ## Deployment
 
-`docker compose up --build` is the supported way to run the whole app on any host with Docker. A split
-layout (Azure Static Web Apps for the bundle, Azure App Service for the API) is documented in
+`docker compose up --build` is the supported way to run the whole app on any host with Docker. The
+[live demo](https://red-bay-079c0471e.4.azurestaticapps.net) uses a split layout (Azure Static Web Apps
+for the bundle, Azure App Service for the API), documented in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), with step-by-step guides for
-[the backend](docs/AZURE-BACKEND-DEPLOY.md) and [the frontend](docs/azure-frontend-deploy.md). There is
-no hosted instance of this demo.
+[the backend](docs/AZURE-BACKEND-DEPLOY.md) and [the frontend](docs/azure-frontend-deploy.md). The
+[Live demo workflow](.github/workflows/live-demo.yml) checks the hosted frontend and API every six hours.
 
 ## Sample audio
 
