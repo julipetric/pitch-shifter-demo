@@ -1,80 +1,43 @@
-import { ApplicationRef } from '@angular/core';
-import { ComponentFixture, fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
-import WaveSurfer, { type WaveSurferOptions } from 'wavesurfer.js';
-import { frequencyToSpectralPosition, spectralRgb } from '../visual/spectral-palette';
-import { WaveformFrequencyService } from './waveform-frequency.service';
+import { ApplicationRef, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { frequencyToSpectralPosition, SPECTRAL_POSITION_PER_SEMITONE, spectralRgb } from '../visual/spectral-palette';
+import { PEAK_COUNT, TrackAnalysisService, TrackAnalysisState } from './track-analysis.service';
 import { WaveformViewComponent } from './waveform-view.component';
 
-type Listener = (...args: unknown[]) => void;
-
-/**
- * Stands in for WaveSurfer, so no audio is fetched or decoded. It keeps the options the view
- * passes, and `load` settles when a test calls `finishLoading` or `failLoading`.
- */
-class FakeWaveSurfer {
-  readonly renderer = { reRender: jasmine.createSpy('reRender') };
-  decodedData: AudioBuffer | null = null;
-  duration = 0;
-  destroyed = false;
-  url: string | null = null;
-  private readonly listeners = new Map<string, Listener[]>();
-  private settle: { resolve: () => void; reject: (error: Error) => void } | null = null;
-
-  constructor(readonly options: WaveSurferOptions) {}
-
-  on(event: string, listener: Listener): () => void {
-    const listeners = this.listeners.get(event) ?? [];
-    listeners.push(listener);
-    this.listeners.set(event, listeners);
-    return () => this.listeners.set(event, listeners.filter((l) => l !== listener));
-  }
-
-  unAll(): void {
-    this.listeners.clear();
-  }
-
-  load(url: string): Promise<void> {
-    this.url = url;
-    return new Promise((resolve, reject) => (this.settle = { resolve, reject }));
-  }
-
-  getDecodedData(): AudioBuffer | null {
-    return this.decodedData;
-  }
-
-  getDuration(): number {
-    return this.duration;
-  }
-
-  getRenderer(): { reRender: jasmine.Spy } {
-    return this.renderer;
-  }
-
-  destroy(): void {
-    this.destroyed = true;
-  }
-
-  finishLoading(): void {
-    this.settle?.resolve();
-  }
-
-  failLoading(): void {
-    this.settle?.reject(new Error('Decoding failed'));
-  }
-
-  emit(event: string, ...args: unknown[]): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(...args);
-  }
-}
-
-const ORIGINAL_URL = 'https://audio.test/api/audio/stream?tempoPercent=100&pitchSemitones=0';
-const PROCESSED_URL = 'https://audio.test/api/audio/stream?tempoPercent=80&pitchSemitones=0';
+const TRACK_URL = 'audio/track.mp3';
 const LOADING_TEXT = 'Decoding audio…';
 const ERROR_TEXT = 'Couldn’t load this waveform.';
 const COLOURING_TEXT = 'Colouring by frequency…';
+const SEGMENTS = 128;
 
-/** Lets pending promise callbacks run. */
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
+/** Stands in for the shared analysis: the test sets its state, peaks and frequencies. */
+class FakeTrackAnalysis {
+  readonly state = signal<TrackAnalysisState>({ status: 'idle' });
+  readonly analysing = signal(false);
+  readonly analysedChunks = signal(0);
+  readonly segmentCount = SEGMENTS;
+  readonly load = jasmine.createSpy('load');
+  frequencies: (number | undefined)[] = [];
+
+  frequencyBySegment(): readonly (number | undefined)[] {
+    return this.frequencies;
+  }
+
+  finish(peaks = new Float32Array(PEAK_COUNT).fill(0.5), durationSeconds = 90): void {
+    this.state.set({ status: 'ready', analysis: { url: TRACK_URL, durationSeconds, peaks } });
+  }
+
+  /** Reports another analysed chunk, as the real service does after each one. */
+  colour(frequencies: (number | undefined)[]): void {
+    this.frequencies = frequencies;
+    this.analysedChunks.update((count) => count + 1);
+  }
+}
+
+/** Waits for `count` animation frames, so resize observations and scheduled paints land. */
+async function frames(count = 3): Promise<void> {
+  for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+}
 
 /** Alpha of one canvas pixel. */
 function alphaAt(ctx: CanvasRenderingContext2D, x: number, y: number): number {
@@ -89,14 +52,9 @@ function firstX(ctx: CanvasRenderingContext2D, y: number, from: number, to: numb
   return -1;
 }
 
-/** x of the first fully opaque pixel of row `y` in [from, to), or -1. */
-function opaqueX(ctx: CanvasRenderingContext2D, y: number, from: number, to: number): number {
-  return firstX(ctx, y, from, to, 255);
-}
-
 /** Colour of the first fully opaque pixel of row `y` in [from, to). */
 function opaqueColor(ctx: CanvasRenderingContext2D, y: number, from: number, to: number): number[] {
-  const x = opaqueX(ctx, y, from, to);
+  const x = firstX(ctx, y, from, to, 255);
   if (x < 0) return [];
   const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
   return [r, g, b];
@@ -109,15 +67,15 @@ function translateX(element: HTMLElement): number {
 
 describe('WaveformViewComponent', () => {
   let fixture: ComponentFixture<WaveformViewComponent>;
-  let fakes: FakeWaveSurfer[];
-  let service: WaveformFrequencyService;
+  let tracks: FakeTrackAnalysis;
 
   const host = () => fixture.nativeElement as HTMLElement;
   const lane = () => host().querySelector('[role="img"]') as HTMLElement;
+  const canvas = () => host().querySelector('canvas') as HTMLCanvasElement;
+  const ctx = () => canvas().getContext('2d') as CanvasRenderingContext2D;
   const hoverLayer = () => host().querySelector('.hover') as HTMLElement;
   const hoverTime = () => host().querySelector('.hover-time') as HTMLElement;
   const text = () => host().textContent ?? '';
-  const latest = () => fakes[fakes.length - 1];
 
   /** Runs change detection and then the after-render hooks, as a browser frame does. */
   const renderView = () => {
@@ -125,16 +83,11 @@ describe('WaveformViewComponent', () => {
     TestBed.inject(ApplicationRef).tick();
   };
 
-  /** Points the view at a track and lets the fake finish decoding it. */
-  const showTrack = async (options: { decoded?: boolean } = {}) => {
-    fixture.componentRef.setInput('src', ORIGINAL_URL);
+  /** Shows the track as decoded and lets the canvas size itself and paint. */
+  const showTrack = async (peaks?: Float32Array) => {
+    tracks.finish(peaks);
     renderView();
-    const fake = latest();
-    if (options.decoded) fake.decodedData = {} as AudioBuffer;
-    fake.finishLoading();
-    await settle();
-    fixture.detectChanges();
-    return fake;
+    await frames();
   };
 
   /** The lane spans 400 px from x = 100. */
@@ -152,41 +105,33 @@ describe('WaveformViewComponent', () => {
     return fractions;
   };
 
-  /** Draws `channels` through the view's render callback on a fresh 300 × 60 canvas. */
-  const drawOnCanvas = (channels: Float32Array[]) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 300;
-    canvas.height = 60;
-    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-    latest().options.renderFunction?.(channels, ctx);
-    return ctx;
+  /** Half the segments analysed at `hz`, the rest not yet. */
+  const firstHalfAt = (hz: number) => {
+    const frequencies: (number | undefined)[] = new Array(SEGMENTS);
+    frequencies.fill(hz, 0, SEGMENTS / 2);
+    return frequencies;
   };
 
   beforeEach(() => {
-    fakes = [];
-    spyOn(WaveSurfer, 'create').and.callFake((options: WaveSurferOptions) => {
-      const fake = new FakeWaveSurfer(options);
-      fakes.push(fake);
-      return fake as unknown as WaveSurfer;
+    tracks = new FakeTrackAnalysis();
+    TestBed.configureTestingModule({
+      imports: [WaveformViewComponent],
+      providers: [{ provide: TrackAnalysisService, useValue: tracks }],
     });
-    TestBed.configureTestingModule({ imports: [WaveformViewComponent] });
     fixture = TestBed.createComponent(WaveformViewComponent);
-    fixture.componentRef.setInput('src', null);
+    // 300 × 60 CSS pixels: 100 bars of 2 px with 1 px gaps, at the test browser's pixel ratio of 1.
+    host().style.width = '300px';
+    host().style.height = '60px';
+    fixture.componentRef.setInput('src', TRACK_URL);
     fixture.componentRef.setInput('durationSeconds', 200);
     fixture.componentRef.setInput('ariaLabel', 'Original waveform');
-    service = fixture.debugElement.injector.get(WaveformFrequencyService);
   });
 
-  describe('without a source', () => {
-    it('shows an empty lane and loads nothing', () => {
-      const fetchSpy = spyOn(window, 'fetch').and.rejectWith(new Error('No network in unit tests'));
-
+  describe('loading', () => {
+    it('asks the shared analysis for its track', () => {
       renderView();
 
-      expect(lane()).not.toBeNull();
-      expect(WaveSurfer.create).not.toHaveBeenCalled();
-      expect(fetchSpy).not.toHaveBeenCalled();
-      expect(text().trim()).toBe('');
+      expect(tracks.load).toHaveBeenCalledOnceWith(TRACK_URL);
     });
 
     it('presents the lane as an image named by ariaLabel, with its overlays hidden', () => {
@@ -198,181 +143,105 @@ describe('WaveformViewComponent', () => {
       expect(host().querySelector('.shade')?.getAttribute('aria-hidden')).toBe('true');
       expect(hoverLayer().getAttribute('aria-hidden')).toBe('true');
     });
-  });
-
-  describe('loading', () => {
-    it('uses WaveSurfer only to fetch and decode, with its cursor, progress and interaction off', () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
-      renderView();
-
-      const options = latest().options;
-      expect(latest().url).toBe(ORIGINAL_URL);
-      expect(options.container).toBe(host().querySelector('.wave') as HTMLElement);
-      expect(options).toEqual(
-        jasmine.objectContaining({ interact: false, cursorWidth: 0, progressColor: 'transparent', height: 'auto' }),
-      );
-      expect(options.renderFunction).toEqual(jasmine.any(Function));
-    });
 
     it('shows a skeleton and the loading label until the track is decoded', async () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
+      fixture.componentRef.setInput('loadingLabel', 'Fetching the recording…');
       renderView();
 
-      expect(text()).toContain(LOADING_TEXT);
+      expect(text()).toContain('Fetching the recording…');
       expect(host().querySelector('.skeleton')).not.toBeNull();
       expect(lane().getAttribute('aria-busy')).toBe('true');
 
-      fixture.componentRef.setInput('loadingLabel', 'Processing on the server…');
-      fixture.detectChanges();
-      expect(text()).toContain('Processing on the server…');
+      await showTrack();
 
-      latest().finishLoading();
-      await settle();
-      fixture.detectChanges();
-
-      expect(text()).not.toContain('Processing on the server…');
+      expect(text()).not.toContain('Fetching the recording…');
       expect(host().querySelector('.skeleton')).toBeNull();
       expect(lane().hasAttribute('aria-busy')).toBeFalse();
     });
 
-    it('shows an error when the track cannot be fetched or decoded', async () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
+    it('shows an error when the track cannot be fetched or decoded', () => {
+      tracks.state.set({ status: 'error', url: TRACK_URL });
       renderView();
-
-      latest().failLoading();
-      await settle();
-      fixture.detectChanges();
 
       expect(text()).toContain(ERROR_TEXT);
       expect(text()).not.toContain(LOADING_TEXT);
     });
 
-    it('shows an error when WaveSurfer reports a media error while loading', () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
+    it('keeps loading while the shared analysis holds another track', () => {
+      tracks.state.set({ status: 'error', url: 'audio/other.mp3' });
       renderView();
 
-      latest().emit('error', new Error('Media error'));
-      fixture.detectChanges();
-
-      expect(text()).toContain(ERROR_TEXT);
-    });
-
-    it('loads a new source in a fresh WaveSurfer and cancels the analysis of the previous one', async () => {
-      let signal: AbortSignal | undefined;
-      spyOn(service, 'computeFrequencyBySegment').and.callFake((_buffer, options) => {
-        signal = options?.signal;
-        return new Promise<void>(() => undefined);
-      });
-      const reset = spyOn(service, 'reset').and.callThrough();
-      const first = await showTrack({ decoded: true });
-      expect(signal?.aborted).toBeFalse();
-
-      fixture.componentRef.setInput('src', PROCESSED_URL);
-      fixture.detectChanges();
-
-      expect(first.destroyed).toBeTrue();
-      expect(signal?.aborted).toBeTrue();
-      expect(reset).toHaveBeenCalled();
-      expect(latest()).not.toBe(first);
-      expect(latest().url).toBe(PROCESSED_URL);
-      expect(text()).toContain(LOADING_TEXT);
-    });
-
-    it('ignores the previous track when it finishes loading after the source changed', async () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
-      renderView();
-      const first = latest();
-      fixture.componentRef.setInput('src', PROCESSED_URL);
-      fixture.detectChanges();
-
-      first.finishLoading();
-      await settle();
-      fixture.detectChanges();
-
-      expect(fakes.length).toBe(2);
       expect(text()).toContain(LOADING_TEXT);
     });
   });
 
-  describe('frequency colouring', () => {
+  describe('bars', () => {
     it('shows the colouring chip while the analysis runs', async () => {
-      let finish: () => void = () => undefined;
-      spyOn(service, 'computeFrequencyBySegment').and.returnValue(
-        new Promise<void>((resolve) => (finish = () => resolve())),
-      );
-
-      await showTrack({ decoded: true });
+      tracks.analysing.set(true);
+      await showTrack();
       expect(text()).toContain(COLOURING_TEXT);
 
-      finish();
-      await settle();
+      tracks.analysing.set(false);
       fixture.detectChanges();
       expect(text()).not.toContain(COLOURING_TEXT);
     });
 
-    it('starts the analysis of a deferred view 400 ms after the bars are drawn', fakeAsync(() => {
-      const compute = spyOn(service, 'computeFrequencyBySegment').and.returnValue(new Promise<void>(() => undefined));
-      fixture.componentRef.setInput('deferColoring', true);
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
-      renderView();
-      latest().decodedData = {} as AudioBuffer;
-      latest().finishLoading();
-      flushMicrotasks();
-      fixture.detectChanges();
-
-      expect(text()).toContain(COLOURING_TEXT);
-      tick(399);
-      expect(compute).not.toHaveBeenCalled();
-      tick(1);
-      expect(compute).toHaveBeenCalledTimes(1);
-    }));
-
-    it('drops a deferred analysis when the view is destroyed before it starts', fakeAsync(() => {
-      const compute = spyOn(service, 'computeFrequencyBySegment').and.returnValue(new Promise<void>(() => undefined));
-      fixture.componentRef.setInput('deferColoring', true);
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
-      renderView();
-      latest().decodedData = {} as AudioBuffer;
-      latest().finishLoading();
-      flushMicrotasks();
-
-      fixture.destroy();
-      tick(400);
-
-      expect(compute).not.toHaveBeenCalled();
-    }));
-
     it('draws analysed segments in their spectral colour and the others in the neutral colour', async () => {
       await showTrack();
-      const frequencies: (number | undefined)[] = new Array(service.numFreqSegments);
-      frequencies.fill(440, 0, service.numFreqSegments / 2);
-      spyOn(service, 'getFrequencyBySegment').and.returnValue(frequencies);
+      tracks.colour(firstHalfAt(440));
+      fixture.detectChanges();
+      await frames(1);
 
-      const ctx = drawOnCanvas([new Float32Array(3000).fill(0.5)]);
+      expect(opaqueColor(ctx(), 30, 60, 75)).toEqual([...spectralRgb(frequencyToSpectralPosition(440))]);
+      expect(opaqueColor(ctx(), 30, 225, 240)).toEqual([0x3b, 0x3b, 0x4d]);
+    });
 
-      expect(opaqueColor(ctx, 30, 60, 75)).toEqual([...spectralRgb(frequencyToSpectralPosition(440))]);
-      expect(opaqueColor(ctx, 30, 225, 240)).toEqual([0x3b, 0x3b, 0x4d]);
+    it('moves the colours along the scale by the semitone shift, without loading anything again', async () => {
+      tracks.frequencies = firstHalfAt(440);
+      await showTrack();
+
+      fixture.componentRef.setInput('semitoneShift', 12);
+      fixture.detectChanges();
+      await frames(1);
+
+      const shifted = frequencyToSpectralPosition(440) + 12 * SPECTRAL_POSITION_PER_SEMITONE;
+      expect(opaqueColor(ctx(), 30, 60, 75)).toEqual([...spectralRgb(shifted)]);
+      expect(tracks.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps silent segments at the bottom of the scale whatever the shift', async () => {
+      tracks.frequencies = new Array(SEGMENTS).fill(0);
+      fixture.componentRef.setInput('semitoneShift', 12);
+      await showTrack();
+
+      expect(opaqueColor(ctx(), 30, 60, 75)).toEqual([...spectralRgb(0)]);
     });
 
     it('mirrors the bars around the centre line, the loudest spanning the bar height', async () => {
-      await showTrack();
-      const samples = new Float32Array(3000);
-      samples.fill(0.8, 1500);
+      const peaks = new Float32Array(PEAK_COUNT);
+      peaks.fill(1, PEAK_COUNT / 2);
+      await showTrack(peaks);
 
-      const ctx = drawOnCanvas([samples]);
-      const loud = opaqueX(ctx, 30, 225, 240);
+      const loud = firstX(ctx(), 30, 225, 240, 255);
       // A silent bar is a dot as tall as it is wide, so its rounded edge is never fully opaque.
-      const quiet = firstX(ctx, 30, 60, 75, 1);
+      const quiet = firstX(ctx(), 30, 60, 75, 1);
 
       expect(loud).toBeGreaterThanOrEqual(0);
-      expect(alphaAt(ctx, loud, 5)).toBeGreaterThan(0);
-      expect(Math.abs(alphaAt(ctx, loud, 5) - alphaAt(ctx, loud, 54))).toBeLessThanOrEqual(2);
-      expect(alphaAt(ctx, loud, 1)).toBe(0);
-      expect(alphaAt(ctx, loud, 58)).toBe(0);
+      expect(alphaAt(ctx(), loud, 5)).toBeGreaterThan(0);
+      expect(Math.abs(alphaAt(ctx(), loud, 5) - alphaAt(ctx(), loud, 54))).toBeLessThanOrEqual(2);
+      expect(alphaAt(ctx(), loud, 1)).toBe(0);
+      expect(alphaAt(ctx(), loud, 58)).toBe(0);
 
       expect(quiet).toBeGreaterThanOrEqual(0);
-      expect(alphaAt(ctx, quiet, 20)).toBe(0);
-      expect(alphaAt(ctx, quiet, 40)).toBe(0);
+      expect(alphaAt(ctx(), quiet, 20)).toBe(0);
+      expect(alphaAt(ctx(), quiet, 40)).toBe(0);
+    });
+
+    it('sizes the canvas to the lane in device pixels', async () => {
+      await showTrack();
+
+      expect(canvas().width).toBe(300);
+      expect(canvas().height).toBe(60);
     });
   });
 
@@ -388,15 +257,11 @@ describe('WaveformViewComponent', () => {
       expect(offset).toBeCloseTo(shade.offsetWidth * 0.25, 0);
     });
 
-    it('keeps the shade in front of the bars, whatever z-index WaveSurfer gives its canvases', async () => {
+    it('keeps the shade in front of the bars', async () => {
       await showTrack();
-      const wave = host().querySelector('.wave') as HTMLElement;
-      // Ends the fade-in: while it runs, the layer's opacity stacks it on its own.
-      wave.style.transition = 'none';
-      expect(getComputedStyle(wave).opacity).toBe('1');
-      const canvasWrapper = document.createElement('div');
-      canvasWrapper.style.cssText = 'position: absolute; inset: 0; z-index: 2;';
-      wave.appendChild(canvasWrapper);
+      // Ends the fade-in: while it runs, the canvas's opacity stacks it on its own.
+      canvas().style.transition = 'none';
+      expect(getComputedStyle(canvas()).opacity).toBe('1');
 
       const rect = lane().getBoundingClientRect();
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -417,7 +282,6 @@ describe('WaveformViewComponent', () => {
     });
 
     it('ignores clicks while the track is loading', () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
       renderView();
       stubLaneRect();
       const fractions = seeks();
@@ -469,8 +333,7 @@ describe('WaveformViewComponent', () => {
 
     it('takes the decoded duration while the timeline duration is unknown', async () => {
       fixture.componentRef.setInput('durationSeconds', 0);
-      const fake = await showTrack();
-      fake.duration = 90;
+      await showTrack();
       stubLaneRect();
 
       pointer('pointermove', 300);
@@ -479,49 +342,36 @@ describe('WaveformViewComponent', () => {
     });
 
     it('shows no hover time while loading or for touch input', async () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
       renderView();
       stubLaneRect();
 
       pointer('pointermove', 300);
       expect(getComputedStyle(hoverLayer()).visibility).toBe('hidden');
 
-      latest().finishLoading();
-      await settle();
-      fixture.detectChanges();
+      await showTrack();
       pointer('pointermove', 300, 'touch');
       expect(getComputedStyle(hoverLayer()).visibility).toBe('hidden');
     });
   });
 
   describe('destroy', () => {
-    it('releases WaveSurfer, the analysis and the observers', async () => {
-      let signal: AbortSignal | undefined;
-      spyOn(service, 'computeFrequencyBySegment').and.callFake((_buffer, options) => {
-        signal = options?.signal;
-        return new Promise<void>(() => undefined);
-      });
+    it('releases its observers and listeners', async () => {
       const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
-      const fake = await showTrack({ decoded: true });
+      await showTrack();
 
       expect(() => fixture.destroy()).not.toThrow();
 
-      expect(fake.destroyed).toBeTrue();
-      expect(signal?.aborted).toBeTrue();
       expect(disconnect).toHaveBeenCalled();
     });
 
-    it('ignores a load that finishes after the view is destroyed', async () => {
-      fixture.componentRef.setInput('src', ORIGINAL_URL);
-      renderView();
-      const fake = latest();
+    it('drops a paint scheduled before it was destroyed', async () => {
+      await showTrack();
+      tracks.colour(firstHalfAt(440));
+      fixture.detectChanges();
+
       fixture.destroy();
 
-      fake.finishLoading();
-      await settle();
-
-      expect(fake.destroyed).toBeTrue();
-      expect(WaveSurfer.create).toHaveBeenCalledTimes(1);
+      await expectAsync(frames(1)).toBeResolved();
     });
   });
 });

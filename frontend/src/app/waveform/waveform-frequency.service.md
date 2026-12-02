@@ -6,18 +6,19 @@ Injectable service behind the **frequency colouring** of the waveforms: it runs 
 
 ## Role
 
-- **Input:** a decoded `AudioBuffer`. The waveform view passes the buffer WaveSurfer decodes at 8 kHz.
+- **Input:** a decoded `AudioBuffer`. `TrackAnalysisService` passes the track it decodes at 8 kHz.
 - **Output:**
   - `getFrequencyBySegment()`: one dominant frequency (Hz) per segment along time; `undefined` for segments not analysed yet.
   - `numFreqSegments`: the number of segments, 128.
 
-`WaveformViewComponent` is responsible for:
-- Loading and decoding the track with WaveSurfer.
-- Calling `computeFrequencyBySegment(buffer, { signal, onChunkDone })` once the track is ready, or 400 ms later with `deferColoring`.
-- Repainting its canvas after each chunk. Bar `i` of `n` takes the colour of segment `floor(i × 128 / n)`.
-- Aborting the run and calling `reset()` when its source changes, and aborting it when the view is destroyed.
+`TrackAnalysisService` is responsible for:
+- Fetching and decoding the track once, for every waveform lane.
+- Calling `computeFrequencyBySegment(buffer, { signal, onChunkDone })` once the track is decoded, and counting the chunks done in a signal the lanes repaint on.
+- Aborting the run and calling `reset()` when another track replaces it, and aborting it when the service is destroyed.
 
-The view sizes its bars from the peaks it draws, which are known at the first draw, so bar heights stay put while the analysis runs.
+`WaveformViewComponent` repaints its canvas whenever that count changes. Bar `i` of `n` takes the colour of segment `floor(i × 128 / n)`.
+
+The view sizes its bars from the track's peaks, which are known before the analysis starts, so bar heights stay put while it runs.
 
 ---
 
@@ -56,7 +57,7 @@ Colours come from `visual/spectral-palette.ts`, the scale every audio-derived co
 - `frequencyToSpectralPosition(hz)` places a frequency on a **logarithmic scale from 50 Hz (0) to 10 kHz (1)**. Every octave covers the same distance, about 0.13, so a pitch shift moves the colours of a track by the same amount whatever its register. Frequencies at or below 50 Hz, including the 0 Hz of silence, sit at the low end.
 - `spectralColor(position)` returns a cached CSS colour from a 256-entry lookup table that runs violet, magenta, orange, gold, with lightness rising along the scale.
 
-The waveform view draws each analysed segment in `spectralColor(frequencyToSpectralPosition(hz))` and segments not analysed yet in the neutral `#3b3b4d` (`--c-line-strong`), so the colour sweeps across the track as chunks complete. With the 8 kHz decode the reported frequencies lie between 0 Hz and 4 kHz, which covers the dominant frequencies of music: the bass and the voices.
+The waveform view draws each analysed segment in `spectralColor(frequencyToSpectralPosition(hz) + shift)` and segments not analysed yet in the neutral `#3b3b4d` (`--c-line-strong`), so the colour sweeps across the track as chunks complete. `shift` is 0 on the original lane; on the processed lane it is the processing's pitch change in semitones times `SPECTRAL_POSITION_PER_SEMITONE`, so the processed lane shows the same bars in the colours of the processed pitch. Silent segments (0 Hz) stay at the low end. With the 8 kHz decode the reported frequencies lie between 0 Hz and 4 kHz, which covers the dominant frequencies of music: the bass and the voices.
 
 ---
 
@@ -73,4 +74,4 @@ The waveform view draws each analysed segment in `spectralColor(frequencyToSpect
 
 ## Provisioning
 
-The service is **not** `providedIn: 'root'`. `WaveformViewComponent` provides it (`providers: [WaveformFrequencyService]`), so each view, original and processed, has its own analysis state and never overwrites the other's.
+The service is `providedIn: 'root'` and holds the segments of one track at a time. `TrackAnalysisService` is its only caller: it analyses each track once and both lanes, original and processed, read the same segments.

@@ -2,6 +2,7 @@ import {
   describePitchForScreenReader,
   describePitchShift,
   describeTempo,
+  effectivePitchSemitones,
   formatSemitones,
   formatSpeed,
   formatTempo,
@@ -63,6 +64,12 @@ describe('intervals', () => {
       expect(tapePitchSemitones(100)).toBe(0);
       expect(tapePitchSemitones(125)).toBeCloseTo(3.863, 3);
       expect(tapePitchSemitones(0)).toBe(0);
+    });
+
+    it('takes the semitone offset while pitch is preserved and the speed shift otherwise', () => {
+      expect(effectivePitchSemitones({ tempoPercent: 50, preservePitch: true, pitchSemitones: 7 })).toBe(7);
+      expect(effectivePitchSemitones({ tempoPercent: 50, preservePitch: false, pitchSemitones: 7 })).toBeCloseTo(-12, 10);
+      expect(effectivePitchSemitones({ tempoPercent: 100, preservePitch: false, pitchSemitones: 0 })).toBe(0);
     });
   });
 

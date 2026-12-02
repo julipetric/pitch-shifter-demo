@@ -21,6 +21,19 @@ const MAX_DECIBELS = -10;
 /** Bins quieter than this (dB) count as silence when looking for the dominant frequency. */
 const DOMINANT_FLOOR_DB = -70;
 
+/**
+ * A processing stage between the media element and the analyser: the element feeds `input`
+ * and `output` feeds the analyser, so the speakers and every visualisation get the processed
+ * signal. `input` and `output` may be the same node.
+ */
+export interface AudioStage {
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+}
+
+/** Builds an {@link AudioStage} in the audio context of the analysis. */
+export type AudioStageFactory = (context: BaseAudioContext) => AudioStage;
+
 /** The analyser node with the buffers and tables its readers reuse on every frame. */
 interface Analysis {
   readonly node: AnalyserNode;
@@ -52,6 +65,8 @@ export class AudioAnalysisService implements OnDestroy {
   private element: HTMLMediaElement | null = null;
   private source: AudioNode | null = null;
   private analysis: Analysis | null = null;
+  private stageFactory: AudioStageFactory | null = null;
+  private stage: AudioStage | null = null;
 
   /**
    * Routes `element` through the analyser to the speakers: element → analyser → destination.
@@ -83,6 +98,17 @@ export class AudioAnalysisService implements OnDestroy {
     this.context = context;
     this.element = element;
     return true;
+  }
+
+  /**
+   * Inserts a processing stage between the source and the analyser:
+   * element → stage → analyser → destination. `null` removes it, connecting the source straight
+   * to the analyser again. The stage is built in the analysis context as soon as a source is
+   * attached, and built anew whenever another source is.
+   */
+  setStage(factory: AudioStageFactory | null): void {
+    this.stageFactory = factory;
+    if (this.source && this.analysis) this.route(this.source, this.analysis);
   }
 
   /**
@@ -162,6 +188,7 @@ export class AudioAnalysisService implements OnDestroy {
     this.element = null;
     this.source = null;
     this.analysis = null;
+    this.stage = null;
     this.node.set(null);
     void context?.close().catch(() => undefined);
   }
@@ -173,10 +200,23 @@ export class AudioAnalysisService implements OnDestroy {
    */
   protected connectSource(source: AudioNode): void {
     const analysis = (this.analysis ??= createAnalysis(source.context));
-    source.connect(analysis.node);
     if (this.source !== source) this.source?.disconnect();
     this.source = source;
+    this.route(source, analysis);
     this.node.set(analysis.node);
+  }
+
+  /** Connects `source` to the analyser, through a fresh stage when one is set. */
+  private route(source: AudioNode, analysis: Analysis): void {
+    source.disconnect();
+    this.stage?.output.disconnect();
+    this.stage = this.stageFactory?.(source.context) ?? null;
+    if (this.stage) {
+      source.connect(this.stage.input);
+      this.stage.output.connect(analysis.node);
+    } else {
+      source.connect(analysis.node);
+    }
   }
 }
 

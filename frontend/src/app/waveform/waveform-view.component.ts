@@ -10,14 +10,12 @@ import {
   input,
   NgZone,
   output,
-  signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import WaveSurfer from 'wavesurfer.js';
 import { FormatTimePipe } from '../pipes/format-time.pipe';
-import { frequencyToSpectralPosition, spectralColor } from '../visual/spectral-palette';
-import { WaveformFrequencyService } from './waveform-frequency.service';
+import { frequencyToSpectralPosition, SPECTRAL_POSITION_PER_SEMITONE, spectralColor } from '../visual/spectral-palette';
+import { TrackAnalysis, TrackAnalysisService } from './track-analysis.service';
 
 /** Bar width and gap in CSS pixels; the canvas draws them in whole device pixels. */
 const BAR_WIDTH_PX = 2;
@@ -35,25 +33,21 @@ const FADE_STOPS: ReadonlyArray<readonly [offset: number, color: string]> = [
   [0.65, 'rgb(0 0 0 / 1)'],
   [1, 'rgb(0 0 0 / 0.5)'],
 ];
-/**
- * Sample rate WaveSurfer decodes at. The bars and the frequency analysis both read this
- * buffer: its 4 kHz limit lies above the dominant frequencies of music, and 2048-sample FFT
- * windows resolve 3.9 Hz, fine enough to tell bass notes apart.
- */
-const DECODE_SAMPLE_RATE = 8000;
-/** Delay before the frequency analysis starts when colouring is deferred. */
-const DEFERRED_COLORING_DELAY_MS = 400;
 /** Pointer travel in CSS pixels between press and click beyond which the click is a drag. */
 const CLICK_SLOP_PX = 4;
 /** Distance in CSS pixels the hover time keeps from the ends of the lane. */
 const HOVER_TIME_INSET_PX = 4;
 
-type LoadState = 'idle' | 'loading' | 'ready' | 'error';
+type LoadState = 'loading' | 'ready' | 'error';
 
 /**
  * One whole track as mirrored amplitude bars, each coloured on the spectral scale by the
- * dominant frequency of its time segment. WaveSurfer only fetches and decodes the track and
- * hands its peaks to the renderer here; its own cursor, progress layer and interaction stay off.
+ * dominant frequency of its time segment. The track is fetched, decoded and analysed once by
+ * {@link TrackAnalysisService}, which every lane shares.
+ *
+ * `semitoneShift` moves every colour along the scale by that many semitones, so the processed
+ * lane shows the original bars in the colours of the processed pitch. A shift only repaints:
+ * it is cheap enough to follow a knob on every change.
  *
  * The playback position arrives as the inherited CSS custom property `--wf-progress` (0 to 1).
  * It moves a shade over the part not played yet, whose left edge is the playhead, by transform
@@ -66,15 +60,14 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error';
   templateUrl: './waveform-view.component.html',
   styleUrl: './waveform-view.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [WaveformFrequencyService],
 })
 export class WaveformViewComponent {
-  /** Stream URL of the whole track; `null` leaves the lane empty. Another URL reloads the view. */
-  readonly src = input.required<string | null>();
+  /** URL of the track file. */
+  readonly src = input.required<string>();
   /** Duration (s) of this view's timeline, for the time shown under the pointer. */
   readonly durationSeconds = input.required<number>();
-  /** Shows the bars first and starts colouring them by frequency shortly after. */
-  readonly deferColoring = input(false);
+  /** Semitones the colours move along the spectral scale; positive moves them up. */
+  readonly semitoneShift = input(0);
   /** Accessible description of the waveform. */
   readonly ariaLabel = input.required<string>();
   /** Text shown while the track is fetched and decoded. */
@@ -83,43 +76,47 @@ export class WaveformViewComponent {
   /** Fraction of the track (0 to 1) where the user clicked. */
   readonly seek = output<number>();
 
-  protected readonly state = signal<LoadState>('idle');
-  /** True while the frequency analysis of the loaded track runs. */
-  protected readonly analysing = signal(false);
-  protected readonly ready = computed(() => this.state() === 'ready');
-
-  private readonly lane = viewChild.required<ElementRef<HTMLElement>>('lane');
-  private readonly wave = viewChild.required<ElementRef<HTMLElement>>('wave');
-  private readonly hover = viewChild.required<ElementRef<HTMLElement>>('hover');
-  private readonly hoverLine = viewChild.required<ElementRef<HTMLElement>>('hoverLine');
-  private readonly hoverTime = viewChild.required<ElementRef<HTMLElement>>('hoverTime');
-
-  private readonly freqService = inject(WaveformFrequencyService);
+  private readonly tracks = inject(TrackAnalysisService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   private readonly formatTime = new FormatTimePipe();
 
-  private source: string | null = null;
+  /** The analysis of this view's track, once it is ready. */
+  private readonly analysis = computed<TrackAnalysis | null>(() => {
+    const state = this.tracks.state();
+    return state.status === 'ready' && state.analysis.url === this.src() ? state.analysis : null;
+  });
+  protected readonly state = computed<LoadState>(() => {
+    if (this.analysis()) return 'ready';
+    const state = this.tracks.state();
+    return state.status === 'error' && state.url === this.src() ? 'error' : 'loading';
+  });
+  protected readonly ready = computed(() => this.state() === 'ready');
+  /** True while the frequency analysis of this view's track runs. */
+  protected readonly analysing = computed(() => this.ready() && this.tracks.analysing());
+
+  private readonly lane = viewChild.required<ElementRef<HTMLElement>>('lane');
+  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly hover = viewChild.required<ElementRef<HTMLElement>>('hover');
+  private readonly hoverLine = viewChild.required<ElementRef<HTMLElement>>('hoverLine');
+  private readonly hoverTime = viewChild.required<ElementRef<HTMLElement>>('hoverTime');
+
   private viewReady = false;
-  private wavesurfer: WaveSurfer | null = null;
+  private ctx: CanvasRenderingContext2D | null = null;
+  private paintFrame = 0;
 
-  private freqAbortController: AbortController | null = null;
-  private pendingFreqCompute = false;
-  private freqComputeTimer: number | null = null;
-  private freqComputeToken = 0;
-
-  /** Peak of every bar of the last draw, scaled so the loudest bar is 1. */
+  /** Peak of every bar of the current layout, 1 for the loudest bar of the track. */
   private barPeaks = new Float32Array(0);
   private barCount = 0;
   private barWidth = 0;
   private barPitch = 0;
   private barOffset = 0;
-  /** The canvas WaveSurfer drew on last; every analysed chunk repaints it in place. */
-  private canvasContext: CanvasRenderingContext2D | null = null;
-
-  private resizeObserver: ResizeObserver | null = null;
-  private laneHeight = -1;
-  private reRenderFrame: number | null = null;
+  /** Analysis and canvas width the bar layout was measured for. */
+  private layoutFor: TrackAnalysis | null = null;
+  private layoutWidth = -1;
+  /** The tip fade, cached for the canvas height it was built for. */
+  private fade: CanvasGradient | null = null;
+  private fadeHeight = -1;
 
   /** Where the primary button went down, to tell a click from a drag. */
   private pressAt: { x: number; y: number } | null = null;
@@ -127,199 +124,126 @@ export class WaveformViewComponent {
   private hoverTimeWidth = 0;
   /** Length of the text `hoverTimeWidth` was measured for; 0 when it needs measuring. */
   private hoverTimeChars = 0;
-  private removePointerListeners: (() => void) | null = null;
 
   constructor() {
     effect(() => {
       const url = this.src();
-      untracked(() => this.setSource(url));
+      untracked(() => this.tracks.load(url));
+    });
+    // New bars, newly analysed colours and a new shift all repaint, at most once per frame.
+    effect(() => {
+      this.analysis();
+      this.tracks.analysedChunks();
+      this.semitoneShift();
+      untracked(() => this.schedulePaint());
     });
     afterNextRender(() => {
       this.viewReady = true;
       this.zone.runOutsideAngular(() => {
+        this.ctx = this.canvas().nativeElement.getContext('2d');
         this.listenToPointer();
-        this.observeLaneHeight();
-        this.createWaveSurfer();
+        this.observeSize();
       });
     });
-    this.destroyRef.onDestroy(() => this.tearDown());
+    this.destroyRef.onDestroy(() => {
+      cancelAnimationFrame(this.paintFrame);
+      this.paintFrame = 0;
+      this.ctx = null;
+    });
   }
 
   protected onClick(event: MouseEvent): void {
     const press = this.pressAt;
     this.pressAt = null;
-    if (event.button !== 0 || this.state() !== 'ready') return;
+    if (event.button !== 0 || !this.ready()) return;
     if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP_PX) return;
     const rect = this.lane().nativeElement.getBoundingClientRect();
     if (rect.width <= 0) return;
     this.seek.emit(clamp((event.clientX - rect.left) / rect.width, 0, 1));
   }
 
-  /**
-   * Switches the view to `url`. The analysis of the previous track is cancelled: its abort
-   * controller is aborted, a deferred start is cleared, and the token moves on, so a deferred
-   * start scheduled for the previous track never runs. The next track is analysed once, when
-   * it is ready.
-   */
-  private setSource(url: string | null): void {
-    this.source = url;
-    this.freqAbortController?.abort();
-    this.freqService.reset();
-    this.pendingFreqCompute = true;
-    this.freqComputeToken += 1;
-    this.clearFreqComputeTimer();
-    this.analysing.set(false);
-    this.state.set(url ? 'loading' : 'idle');
-    this.hideHover();
-    if (this.viewReady) this.zone.runOutsideAngular(() => this.createWaveSurfer());
-  }
-
-  /**
-   * Replaces the WaveSurfer instance with one for the current source. Each track gets its own
-   * instance, so a decode of the previous track that finishes late cannot draw over the next.
-   */
-  private createWaveSurfer(): void {
-    this.destroyWaveSurfer();
-    const url = this.source;
-    if (!url) return;
-    const wavesurfer = WaveSurfer.create({
-      container: this.wave().nativeElement,
-      height: 'auto',
-      sampleRate: DECODE_SAMPLE_RATE,
-      waveColor: UNANALYSED_BAR_COLOR,
-      progressColor: 'transparent',
-      cursorColor: 'transparent',
-      cursorWidth: 0,
-      interact: false,
-      dragToSeek: false,
-      autoScroll: false,
-      autoCenter: false,
-      hideScrollbar: true,
-      renderFunction: (peaks, ctx) => {
-        if (wavesurfer === this.wavesurfer) this.draw(peaks, ctx);
-      },
-    });
-    this.wavesurfer = wavesurfer;
-    // A media error before the metadata arrives leaves `load` pending, so the event ends it too.
-    wavesurfer.on('error', () => this.failLoading(wavesurfer));
-    wavesurfer.load(url).then(
-      () => this.finishLoading(wavesurfer),
-      () => this.failLoading(wavesurfer),
-    );
-  }
-
-  private finishLoading(wavesurfer: WaveSurfer): void {
-    if (wavesurfer !== this.wavesurfer) return;
-    this.state.set('ready');
-    if (!this.pendingFreqCompute) return;
-    this.pendingFreqCompute = false;
-    this.freqAbortController = new AbortController();
-    const token = this.freqComputeToken;
-    if (this.deferColoring()) {
-      this.analysing.set(true);
-      this.scheduleDeferredFrequencyCompute(token);
-    } else {
-      void this.runFrequencyCompute();
-    }
-  }
-
-  private failLoading(wavesurfer: WaveSurfer): void {
-    if (wavesurfer !== this.wavesurfer || this.state() !== 'loading') return;
-    this.state.set('error');
-  }
-
-  private async runFrequencyCompute(): Promise<void> {
-    const controller = this.freqAbortController;
-    if (!controller || controller.signal.aborted) return;
-    const buffer = this.wavesurfer?.getDecodedData() ?? null;
-    if (!buffer) {
-      this.analysing.set(false);
-      return;
-    }
-    this.analysing.set(true);
-    try {
-      await this.freqService.computeFrequencyBySegment(buffer, {
-        signal: controller.signal,
-        onChunkDone: () => this.repaint(),
+  private schedulePaint(): void {
+    if (this.paintFrame !== 0) return;
+    this.zone.runOutsideAngular(() => {
+      this.paintFrame = requestAnimationFrame(() => {
+        this.paintFrame = 0;
+        this.paint();
       });
-    } catch {
-      // The segments left unanalysed keep the neutral colour; the waveform stays usable.
-    } finally {
-      if (!controller.signal.aborted) this.analysing.set(false);
-    }
-  }
-
-  private scheduleDeferredFrequencyCompute(token: number): void {
-    this.freqComputeTimer = window.setTimeout(() => {
-      this.freqComputeTimer = null;
-      if (this.freqAbortController?.signal.aborted || token !== this.freqComputeToken) return;
-      void this.runFrequencyCompute();
-    }, DEFERRED_COLORING_DELAY_MS);
-  }
-
-  private clearFreqComputeTimer(): void {
-    if (this.freqComputeTimer === null) return;
-    window.clearTimeout(this.freqComputeTimer);
-    this.freqComputeTimer = null;
-  }
-
-  /** WaveSurfer's render callback: lays out the bars for its canvas and paints them. */
-  private draw(channels: Array<Float32Array | number[]>, ctx: CanvasRenderingContext2D): void {
-    this.measureBars(channels, ctx.canvas.width);
-    this.canvasContext = ctx;
-    this.paint(ctx);
+    });
   }
 
   /**
-   * Lays out bars across `width` device pixels and keeps the peak of each, scaled so the
-   * loudest bar is 1: the highest peak of the track spans the full bar height. The bars are
-   * mirrored, so each takes the louder of the two channels. WaveSurfer draws a waveform up to
-   * 8000 CSS pixels wide on a single canvas, so the canvas always holds the whole track.
+   * Sizes the canvas to its box in device pixels and repaints. Exact device pixels keep the
+   * bars crisp at fractional pixel ratios and zoom levels; browsers that cannot report them
+   * throw on `observe` and size from CSS pixels instead.
    */
-  private measureBars(channels: Array<Float32Array | number[]>, width: number): void {
+  private observeSize(): void {
+    const canvas = this.canvas().nativeElement;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const exact = entry.devicePixelContentBoxSize?.[0];
+      const ratio = pixelRatio();
+      const width = exact?.inlineSize ?? Math.round(entry.contentRect.width * ratio);
+      const height = exact?.blockSize ?? Math.round(entry.contentRect.height * ratio);
+      // Assigning a size clears the bitmap even when it is unchanged.
+      if (canvas.width === width && canvas.height === height) return;
+      canvas.width = width;
+      canvas.height = height;
+      this.paint();
+    });
+    try {
+      observer.observe(canvas, { box: 'device-pixel-content-box' });
+    } catch {
+      observer.observe(canvas);
+    }
+    this.destroyRef.onDestroy(() => observer.disconnect());
+  }
+
+  /**
+   * Lays out bars across `width` device pixels and keeps the peak of each: the loudest of the
+   * track's peak slices it covers.
+   */
+  private measureBars(analysis: TrackAnalysis, width: number): void {
     const ratio = pixelRatio();
     const barWidth = Math.max(1, Math.round(BAR_WIDTH_PX * ratio));
     const gap = Math.max(1, Math.round(BAR_GAP_PX * ratio));
     const pitch = barWidth + gap;
     const count = Math.max(0, Math.floor((width + gap) / pitch));
-    const left = channels[0] ?? [];
-    const right = channels[1] ?? left;
-    const length = left.length;
+    const source = analysis.peaks;
+    const length = source.length;
     if (this.barPeaks.length !== count) this.barPeaks = new Float32Array(count);
     const peaks = this.barPeaks;
-
-    let loudest = 0;
     for (let i = 0; i < count; i++) {
       const start = Math.floor((i * length) / count);
       const end = Math.min(length, Math.max(start + 1, Math.floor(((i + 1) * length) / count)));
       let peak = 0;
-      for (let j = start; j < end; j++) {
-        const sample = Math.max(Math.abs(left[j]), Math.abs(right[j]));
-        if (sample > peak) peak = sample;
-      }
+      for (let j = start; j < end; j++) if (source[j] > peak) peak = source[j];
       peaks[i] = peak;
-      if (peak > loudest) loudest = peak;
     }
-    if (loudest > 0) {
-      for (let i = 0; i < count; i++) peaks[i] /= loudest;
-    }
-
     this.barCount = count;
     this.barWidth = barWidth;
     this.barPitch = pitch;
     // The width left over by whole bars splits evenly between both ends.
     this.barOffset = count > 0 ? Math.floor((width - (count * pitch - gap)) / 2) : 0;
+    this.layoutFor = analysis;
+    this.layoutWidth = width;
   }
 
   /**
-   * Paints the measured bars, each in the colour of its segment as analysed so far, then
-   * softens their tips with one `destination-in` pass. Bars of one colour share a single fill.
+   * Paints the bars, each in the colour of its segment as analysed so far, moved along the
+   * scale by the semitone shift, then softens their tips with one `destination-in` pass. Bars
+   * of one colour share a single fill. Silent segments stay at the bottom of the scale.
    */
-  private paint(ctx: CanvasRenderingContext2D): void {
+  private paint(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
     const { width, height } = ctx.canvas;
     ctx.clearRect(0, 0, width, height);
+    const analysis = this.analysis();
+    if (!analysis || width === 0 || height === 0) return;
+    if (analysis !== this.layoutFor || width !== this.layoutWidth) this.measureBars(analysis, width);
     const count = this.barCount;
-    if (count === 0 || height === 0) return;
+    if (count === 0) return;
 
     const peaks = this.barPeaks;
     const barWidth = this.barWidth;
@@ -330,8 +254,9 @@ export class WaveformViewComponent {
     const minHeight = Math.min(span, Math.max(1, Math.round(MIN_BAR_HEIGHT_PX * pixelRatio())));
     const radius = barWidth / 2;
     const rounded = typeof ctx.roundRect === 'function';
-    const frequencies = this.freqService.getFrequencyBySegment();
-    const segments = this.freqService.numFreqSegments;
+    const frequencies = this.tracks.frequencyBySegment();
+    const segments = this.tracks.segmentCount;
+    const shift = this.semitoneShift() * SPECTRAL_POSITION_PER_SEMITONE;
 
     let color = '';
     ctx.beginPath();
@@ -339,7 +264,7 @@ export class WaveformViewComponent {
       const hz = frequencies[Math.min(segments - 1, Math.floor((i * segments) / count))];
       const barColor =
         hz !== undefined && Number.isFinite(hz)
-          ? spectralColor(frequencyToSpectralPosition(hz))
+          ? spectralColor(hz > 0 ? frequencyToSpectralPosition(hz) + shift : 0)
           : UNANALYSED_BAR_COLOR;
       if (barColor !== color) {
         if (color) {
@@ -358,42 +283,19 @@ export class WaveformViewComponent {
     ctx.fillStyle = color;
     ctx.fill();
 
-    const fade = ctx.createLinearGradient(0, 0, 0, height);
-    for (const [stop, stopColor] of FADE_STOPS) fade.addColorStop(stop, stopColor);
     ctx.globalCompositeOperation = 'destination-in';
-    ctx.fillStyle = fade;
+    ctx.fillStyle = this.fadeFor(ctx, height);
     ctx.fillRect(0, 0, width, height);
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** Repaints the current canvas with the colours analysed so far. */
-  private repaint(): void {
-    const ctx = this.canvasContext;
-    if (ctx?.canvas.isConnected) this.paint(ctx);
-  }
-
-  /**
-   * WaveSurfer redraws on width changes by itself, but with `height: 'auto'` it reads the
-   * container height only when it draws, so a change of `--wf-height` triggers a redraw here.
-   */
-  private observeLaneHeight(): void {
-    if (typeof ResizeObserver !== 'function') return;
-    const wave = this.wave().nativeElement;
-    this.resizeObserver = new ResizeObserver(() => {
-      const height = wave.clientHeight;
-      if (height === this.laneHeight) return;
-      this.laneHeight = height;
-      this.scheduleReRender();
-    });
-    this.resizeObserver.observe(wave);
-  }
-
-  private scheduleReRender(): void {
-    if (this.reRenderFrame !== null) return;
-    this.reRenderFrame = requestAnimationFrame(() => {
-      this.reRenderFrame = null;
-      this.wavesurfer?.getRenderer().reRender();
-    });
+  private fadeFor(ctx: CanvasRenderingContext2D, height: number): CanvasGradient {
+    if (this.fade && this.fadeHeight === height) return this.fade;
+    const fade = ctx.createLinearGradient(0, 0, 0, height);
+    for (const [stop, stopColor] of FADE_STOPS) fade.addColorStop(stop, stopColor);
+    this.fade = fade;
+    this.fadeHeight = height;
+    return fade;
   }
 
   /**
@@ -411,16 +313,16 @@ export class WaveformViewComponent {
     lane.addEventListener('pointerdown', onPointerDown);
     lane.addEventListener('pointermove', onPointerMove);
     lane.addEventListener('pointerleave', onPointerLeave);
-    this.removePointerListeners = () => {
+    this.destroyRef.onDestroy(() => {
       lane.removeEventListener('pointerdown', onPointerDown);
       lane.removeEventListener('pointermove', onPointerMove);
       lane.removeEventListener('pointerleave', onPointerLeave);
-    };
+    });
   }
 
   /** Shows the hover line under a mouse or pen and the time there, kept inside the lane. */
   private trackHover(event: PointerEvent): void {
-    if (event.pointerType === 'touch' || this.state() !== 'ready') {
+    if (event.pointerType === 'touch' || !this.ready()) {
       this.hideHover();
       return;
     }
@@ -459,36 +361,11 @@ export class WaveformViewComponent {
   private timelineSeconds(): number {
     const seconds = this.durationSeconds();
     if (Number.isFinite(seconds) && seconds > 0) return seconds;
-    return this.wavesurfer?.getDuration() ?? 0;
-  }
-
-  private tearDown(): void {
-    this.clearFreqComputeTimer();
-    this.freqAbortController?.abort();
-    this.freqAbortController = null;
-    this.destroyWaveSurfer();
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-    if (this.reRenderFrame !== null) {
-      cancelAnimationFrame(this.reRenderFrame);
-      this.reRenderFrame = null;
-    }
-    this.removePointerListeners?.();
-    this.removePointerListeners = null;
-  }
-
-  private destroyWaveSurfer(): void {
-    const wavesurfer = this.wavesurfer;
-    if (!wavesurfer) return;
-    this.wavesurfer = null;
-    this.canvasContext = null;
-    this.barCount = 0;
-    wavesurfer.destroy();
-    wavesurfer.unAll();
+    return this.analysis()?.durationSeconds ?? 0;
   }
 }
 
-/** Device pixels per CSS pixel, as WaveSurfer sizes its canvases. */
+/** Device pixels per CSS pixel. */
 function pixelRatio(): number {
   return Math.max(1, window.devicePixelRatio || 1);
 }

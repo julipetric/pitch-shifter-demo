@@ -25,7 +25,6 @@
     "@fontsource/barlow": "^5.2.5",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "wavesurfer.js": "^7.12.1",
     "zone.js": "~0.15.1"
   },
   "devDependencies": {

@@ -1,3 +1,5 @@
+import type { AudioProcessingParams } from '../services/audio-api.service';
+
 /**
  * Musical descriptions of the processing parameters, for readouts and assistive technology.
  * Displayed numbers use the typographic minus sign (U+2212).
@@ -62,6 +64,14 @@ export function pitchRatio(semitones: number): number {
 export function tapePitchSemitones(tempoPercent: number): number {
   if (!Number.isFinite(tempoPercent) || tempoPercent <= 0) return 0;
   return 12 * Math.log2(tempoPercent / 100);
+}
+
+/**
+ * Pitch change, in semitones, that a set of processing parameters produces: the semitone
+ * offset while pitch is preserved, otherwise the shift that the speed change itself causes.
+ */
+export function effectivePitchSemitones(params: AudioProcessingParams): number {
+  return params.preservePitch ? params.pitchSemitones : tapePitchSemitones(params.tempoPercent);
 }
 
 /** Tempo readout: "80%". */

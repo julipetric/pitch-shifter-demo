@@ -18,8 +18,11 @@ interface Reading {
  * decides exactly what the analyser hears and reads it at a fixed point of the render.
  */
 class OfflineAnalysisService extends AudioAnalysisService {
-  /** Renders `tones` for a quarter of a second, then reads the analysis. */
-  async measure(tones: readonly Tone[]): Promise<Reading> {
+  /**
+   * Renders `tones` for a quarter of a second, then reads the analysis. `afterConnect` runs
+   * once the tones feed the analysis, before rendering starts.
+   */
+  async measure(tones: readonly Tone[], afterConnect?: () => void): Promise<Reading> {
     const context = new OfflineAudioContext({
       numberOfChannels: 1,
       length: SAMPLE_RATE / 2,
@@ -32,6 +35,7 @@ class OfflineAnalysisService extends AudioAnalysisService {
       oscillator.start();
     }
     this.connectSource(mix);
+    afterConnect?.();
 
     let reading: Reading = { hz: Number.NaN, level: Number.NaN };
     const read = context.suspend(0.25).then(() => {
@@ -186,6 +190,28 @@ describe('AudioAnalysisService', () => {
 
       expect(hz).toBe(0);
       expect(level).toBe(0);
+    });
+
+    it('hears the source through an inserted stage', async () => {
+      offline.setStage((context) => {
+        const half = new GainNode(context, { gain: 0.5 });
+        return { input: half, output: half };
+      });
+
+      const { level } = await offline.measure([{ hz: 440, gain: 0.5 }]);
+
+      expect(level).toBeCloseTo(0.25 / Math.SQRT2, 2);
+    });
+
+    it('connects the source straight to the analyser again once the stage is removed', async () => {
+      offline.setStage((context) => {
+        const mute = new GainNode(context, { gain: 0 });
+        return { input: mute, output: mute };
+      });
+
+      const { level } = await offline.measure([{ hz: 440, gain: 0.5 }], () => offline.setStage(null));
+
+      expect(level).toBeCloseTo(0.5 / Math.SQRT2, 2);
     });
   });
 });

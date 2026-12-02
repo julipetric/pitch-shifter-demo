@@ -7,7 +7,7 @@
   [class.lane--ready]="ready()"
   (click)="onClick($event)"
 >
-  <div #wave class="wave" [class.wave--visible]="ready()"></div>
+  <canvas #canvas class="wave" [class.wave--visible]="ready()"></canvas>
   @if (state() === 'loading') {
     <div class="skeleton" aria-hidden="true"></div>
   }

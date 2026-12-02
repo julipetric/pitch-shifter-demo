@@ -1,0 +1,47 @@
+// A dot and a label in the top bar. The host carries the state as `data-state`.
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.server-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-text-faint);
+
+  :host([data-state='ready']) & {
+    background: var(--c-online);
+    box-shadow: 0 0 0 3px rgb(110 231 183 / 0.16);
+  }
+
+  // A slow breath while the API starts. The player itself never waits for it.
+  :host([data-state='waking']) & {
+    background: var(--c-text-dim);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+
+  // Resting is not an error for the listener: only pitch shifts at constant tempo and HQ
+  // downloads need the API, so the dot stays neutral.
+  :host([data-state='unavailable']) & {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--c-text-faint);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host([data-state='waking']) .server-dot {
+    animation: none;
+  }
+}

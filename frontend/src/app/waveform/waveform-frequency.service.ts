@@ -12,7 +12,12 @@ export type WaveformFrequencyComputeOptions = {
   signal?: AbortSignal;
 };
 
-@Injectable()
+/**
+ * Dominant frequency of each time segment of a decoded track, found with a chunked FFT that
+ * yields to the main thread between chunks. {@link TrackAnalysisService} runs it once per track
+ * for both waveform lanes; see `waveform-frequency.service.md`.
+ */
+@Injectable({ providedIn: 'root' })
 export class WaveformFrequencyService {
   private frequencyBySegment: (number | undefined)[] = [];
 

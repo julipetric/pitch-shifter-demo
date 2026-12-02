@@ -1,0 +1,21 @@
+<button
+  type="button"
+  class="ghost-button download"
+  [class.is-busy]="busy()"
+  [attr.aria-disabled]="disabled() || busy() ? 'true' : null"
+  [matTooltip]="tooltip()"
+  [matTooltipShowDelay]="400"
+  (click)="download()"
+>
+  @if (busy()) {
+    <span class="spinner" aria-hidden="true"></span>
+  } @else {
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 4.5v10.5M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M5 17.5v1a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1" />
+    </svg>
+  }
+  {{ label() }}
+</button>
+<p class="hint">Rendered on the server with SoundTouch.</p>
+<span class="visually-hidden" role="status">{{ announcement() }}</span>

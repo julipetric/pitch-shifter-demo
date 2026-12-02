@@ -53,13 +53,14 @@
   cursor: pointer;
 }
 
-// WaveSurfer draws into this layer; the bars fade in once the track is decoded. Its shadow DOM
-// stacks the canvases with z-index, so the layer isolates them: the shade, the playhead and the
-// hover line above it stay in front of the bars.
+// The bars' canvas; they fade in once the track is decoded. The shade, the playhead and the
+// hover line come later in the lane, so they paint in front of it.
 .wave {
   position: absolute;
   inset: 0;
-  isolation: isolate;
+  display: block;
+  width: 100%;
+  height: 100%;
   opacity: 0;
 }
 

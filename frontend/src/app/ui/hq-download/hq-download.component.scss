@@ -1,0 +1,56 @@
+// The button and a one-line hint beside it; the hint wraps under the button when space runs out.
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.download {
+  flex: none;
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.55;
+
+    &:hover {
+      color: var(--c-text-dim);
+      border-color: var(--c-line);
+      background: transparent;
+    }
+  }
+
+  // The busy state keeps full opacity: the button is working, not off.
+  &.is-busy {
+    cursor: progress;
+    opacity: 1;
+  }
+}
+
+.hint {
+  font-size: var(--fs-xs);
+  color: var(--c-text-faint);
+}
+
+.spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px;
+  border: 1.5px solid color-mix(in srgb, var(--c-text-dim) 30%, transparent);
+  border-top-color: var(--c-text);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
