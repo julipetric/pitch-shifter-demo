@@ -84,6 +84,11 @@
                 "AUDIO_API_BASE_URL": "''"
               }
             },
+            "azure": {
+              "define": {
+                "AUDIO_API_BASE_URL": "'https://pitch-shifter-demo-api.azurewebsites.net'"
+              }
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

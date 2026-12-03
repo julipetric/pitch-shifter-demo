@@ -81,6 +81,16 @@ describe('HqRenderService', () => {
     expect(clicked).toEqual([]);
   }));
 
+  it('treats a successful response that is not audio as a failure and saves nothing', fakeAsync(() => {
+    fetchSpy.and.resolveTo(response(200, new Blob(['<!doctype html>'], { type: 'text/html' })));
+
+    void service.download('rag', PARAMS);
+    flushMicrotasks();
+
+    expect(clicked.length).toBe(0);
+    expect(service.state()).toBe('failed');
+  }));
+
   it('reports a network error', fakeAsync(() => {
     fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
 

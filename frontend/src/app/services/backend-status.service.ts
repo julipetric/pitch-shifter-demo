@@ -123,7 +123,9 @@ export class BackendStatusService implements OnDestroy {
         cache: 'no-store',
         signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(PING_TIMEOUT_MS) : undefined,
       });
-      return response.ok;
+      // The API answers JSON. A static host that falls back to index.html for unknown paths
+      // answers 200 with HTML, which means the API is not behind this address.
+      return response.ok && (response.headers.get('content-type') ?? '').includes('application/json');
     } catch {
       return false;
     }

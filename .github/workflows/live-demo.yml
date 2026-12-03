@@ -30,6 +30,13 @@ jobs:
           $CURL -o index.html "$FRONTEND_URL/"
           grep -q '<app-root' index.html
 
+      - name: Frontend bundle targets the API
+        run: |
+          main=$(grep -o 'main-[A-Za-z0-9]*\.js' index.html | head -n 1)
+          test -n "$main"
+          $CURL -o main.js "$FRONTEND_URL/$main"
+          grep -qF "$API_URL" main.js
+
       - name: API is healthy
         run: |
           $CURL -o health.json "$API_URL/health"

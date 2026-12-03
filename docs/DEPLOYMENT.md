@@ -112,23 +112,16 @@ Build the bundle against the deployed API and publish the `browser` output folde
 ```bash
 cd frontend
 npm ci
-npm run build:worklets
-npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"
-npx @azure/static-web-apps-cli deploy dist/pitch-shifter-demo-frontend/browser --env production \
-  --app-name <frontend-app> --resource-group <resource-group>
+npm run build:azure
+npx @azure/static-web-apps-cli deploy dist/pitch-shifter-demo-frontend/browser --env production   --app-name <frontend-app> --resource-group <resource-group>
 ```
 
-PowerShell:
-
-```powershell
-cd frontend
-npm ci
-npm run build:worklets
-npx ng build --configuration production --define "AUDIO_API_BASE_URL='https://<backend-app>.azurewebsites.net'"
-npx @azure/static-web-apps-cli deploy dist/pitch-shifter-demo-frontend/browser --env production --app-name <frontend-app> --resource-group <resource-group>
-```
-
-The value passed to `--define` is a JavaScript string literal, hence the inner single quotes.
+`build:azure` uses the `azure` configuration in `angular.json`, which sets `AUDIO_API_BASE_URL` to the
+live API. For another backend, edit that value, or run `npm run build:worklets` and then
+`npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"`
+(in PowerShell, quote the whole pair: `--define "AUDIO_API_BASE_URL='https://…'"`). The value is a
+JavaScript string literal, hence the inner single quotes. A plain `npm run build` targets the page's own
+origin, which suits the Docker image only.
 
 ### Operational notes
 

@@ -52,7 +52,11 @@ export class HqRenderService {
     try {
       const response = await fetch(this.api.buildStreamUrl(params));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      this.save(await response.blob(), hqRenderFileName(stem, params));
+      const render = await response.blob();
+      // Only audio is saved. A host that answers unknown paths with the app's index.html
+      // returns 200 with an HTML page, which must not reach the user as an .mp3 file.
+      if (!render.type.startsWith('audio/')) throw new Error(`Unexpected ${render.type || 'untyped'} response`);
+      this.save(render, hqRenderFileName(stem, params));
       this.status.set('idle');
     } catch {
       this.status.set('failed');

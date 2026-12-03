@@ -116,7 +116,9 @@ describe('AppComponent', () => {
 
   describe('HQ renderer status', () => {
     it('reports the renderer ready once its health check answers', fakeAsync(() => {
-      fetchSpy.and.resolveTo(new Response(null, { status: 200 }));
+      fetchSpy.and.resolveTo(
+        new Response('{"status":"ok"}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+      );
       setUp('');
       expect(query('.server-status')?.textContent).toContain('Checking HQ renderer');
 

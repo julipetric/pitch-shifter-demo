@@ -12,7 +12,9 @@ describe('BackendStatusService', () => {
   let service: BackendStatusService;
   let fetchSpy: jasmine.Spy<typeof fetch>;
 
-  const ok = () => Promise.resolve(new Response('{"status":"ok"}', { status: 200 }));
+  const ok = () => Promise.resolve(new Response('{"status":"ok"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  const appShell = () =>
+    Promise.resolve(new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
   const quotaExceeded = () => Promise.resolve(new Response('<html>Site disabled</html>', { status: 403 }));
   const networkError = () => Promise.reject(new TypeError('Failed to fetch'));
 
@@ -20,7 +22,7 @@ describe('BackendStatusService', () => {
   const pendingPing = () => {
     let answer: (response: Response) => void = () => undefined;
     fetchSpy.and.returnValue(new Promise<Response>((resolve) => (answer = resolve)));
-    return () => answer(new Response(null, { status: 200 }));
+    return () => answer(new Response('{"status":"ok"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
   };
 
   beforeEach(() => {
@@ -104,6 +106,16 @@ describe('BackendStatusService', () => {
 
     tick(60_000);
     expect(fetchSpy).toHaveBeenCalledTimes(MAX_PING_ATTEMPTS);
+    discardPeriodicTasks();
+  }));
+
+  it('does not take an HTML page answered with 200 for the API', fakeAsync(() => {
+    fetchSpy.and.callFake(appShell);
+
+    service.start();
+    for (let attempt = 0; attempt < MAX_PING_ATTEMPTS; attempt++) tick(retryDelayMs(attempt));
+
+    expect(service.status()).toEqual({ kind: 'unavailable' });
     discardPeriodicTasks();
   }));
 

@@ -7,7 +7,11 @@ milestone and dated from the git history.
 
 ## [Unreleased]
 
+### Fixed
+- **Download HQ** saves only audio: a 200 answer of another type (such as the app's `index.html`, which a static host serves for unknown paths) is reported as a failed render. The HQ renderer status requires the API's JSON health answer, so it reads "unavailable" when the app is built without the API's address.
+
 ### Added
+- `npm run build:azure`: the production build with the live API's address, for the Static Web Apps deployment. The Live demo workflow checks that the deployed bundle names the API.
 - Pitch Match difficulties, defined as data in `game/difficulty.ts`: **Easy** and **Medium** target a note of twelve-tone equal temperament between A3 and A4 and the knob moves in whole semitones, always resting on a note (the readout shows the note name with its frequency, and `aria-valuetext` speaks it); **Hard** is the continuous game, any frequency in the range with a 5-cent knob and scoring to the cent. Easy keeps "Hear target" and the `T` key; Medium and Hard play the target once, and Hard plays it for 0.8 s instead of 1.4 s.
 - Scoring on the notes: the right note is Perfect (150 points), a semitone off is Close (50) and two or more is Off (0). The result card words the error in semitones ("1 semitone sharp", "On the note") and its meter reads in semitones with a mark at each; the summary bars and the spoken results do the same.
 - A difficulty selector on the title screen, an ARIA radio group with arrow, Home and End keys, which opens on the level played last (Medium at first). `/play?level=easy|medium|hard` preselects a level and the route's query parameter follows the choice (`replaceUrl`). A badge in the game header shows the level, and the summary offers "Play again" on the same level and "Change difficulty".

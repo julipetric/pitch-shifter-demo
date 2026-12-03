@@ -9,6 +9,8 @@
     "start": "ng serve",
     "prebuild": "npm run build:worklets",
     "build": "ng build",
+    "prebuild:azure": "npm run build:worklets",
+    "build:azure": "ng build --configuration production,azure",
     "prewatch": "npm run build:worklets",
     "watch": "ng build --watch --configuration development",
     "pretest": "npm run build:worklets",
