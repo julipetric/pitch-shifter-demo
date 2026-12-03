@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AudioAnalysisService } from '../../services/audio-analysis.service';
 import { frequencyToSpectralPosition, SPECTRAL_MAX_HZ, spectralColor } from '../../visual/spectral-palette';
@@ -6,6 +6,7 @@ import { StageLightDirective } from './stage-light.directive';
 
 @Component({
   template: `<div [appStageLight]="active()"></div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [StageLightDirective],
 })
 class StageComponent {

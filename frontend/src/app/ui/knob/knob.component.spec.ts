@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { KnobComponent } from './knob.component';
 
 /** Parent that feeds every proposed value back, the way a controlled knob is used. */
 @Component({
   imports: [KnobComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-knob
       [label]="label()"
