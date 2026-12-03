@@ -1,5 +1,6 @@
-import { Injectable, OnDestroy, Signal, signal } from '@angular/core';
+import { inject, Injectable, OnDestroy, Signal, signal } from '@angular/core';
 import { SPECTRAL_MAX_HZ, SPECTRAL_MIN_HZ } from '../visual/spectral-palette';
+import { AudioContextService } from './audio-context.service';
 
 /** Samples per analysis window: about 43 ms of audio at 48 kHz, in bins about 23 Hz wide. */
 const FFT_SIZE = 2048;
@@ -53,15 +54,18 @@ interface Analysis {
  *
  * The readers reuse buffers allocated with the analyser, so calling them every frame allocates
  * nothing. Until a source is attached they report silence.
+ *
+ * The graph lives in the app's shared context ({@link AudioContextService}), which outlives
+ * this service's users: the context is never closed here.
  */
 @Injectable({ providedIn: 'root' })
 export class AudioAnalysisService implements OnDestroy {
+  private readonly contexts = inject(AudioContextService);
   private readonly node = signal<AnalyserNode | null>(null);
 
   /** The analyser fed by the attached element; null until {@link attach} succeeds. */
   readonly analyser: Signal<AnalyserNode | null> = this.node.asReadonly();
 
-  private context: AudioContext | null = null;
   private element: HTMLMediaElement | null = null;
   private source: AudioNode | null = null;
   private analysis: Analysis | null = null;
@@ -70,8 +74,8 @@ export class AudioAnalysisService implements OnDestroy {
 
   /**
    * Routes `element` through the analyser to the speakers: element → analyser → destination.
-   * The first call creates the audio context, so make it from a user gesture such as the Play
-   * click: browsers let a context start only after one. Calling it again with the same element
+   * The first call creates the shared audio context, so make it from a user gesture such as the
+   * Play click: browsers let a context start only after one. Calling it again with the same element
    * does nothing. Attaching a different element moves the analysis to it and silences the
    * previous one, which Web Audio cannot release from the graph.
    *
@@ -86,16 +90,13 @@ export class AudioAnalysisService implements OnDestroy {
    */
   attach(element: HTMLMediaElement): boolean {
     if (element === this.element) return true;
-    let context = this.context;
+    const context = this.contexts.acquire();
+    if (!context) return false;
     try {
-      context ??= new AudioContext();
       this.connectSource(context.createMediaElementSource(element));
     } catch {
-      // A context opened by this call has nothing to play and would only hold the audio device.
-      if (context && context !== this.context) void context.close().catch(() => undefined);
       return false;
     }
-    this.context = context;
     this.element = element;
     return true;
   }
@@ -117,14 +118,8 @@ export class AudioAnalysisService implements OnDestroy {
    * every gesture that starts playback. The promise never rejects, but without a gesture the
    * browser may hold it pending until the next one: start playback without waiting for it.
    */
-  async resume(): Promise<void> {
-    const context = this.context;
-    if (!context || context.state === 'running' || context.state === 'closed') return;
-    try {
-      await context.resume();
-    } catch {
-      // The context stays suspended; the next gesture tries again.
-    }
+  resume(): Promise<void> {
+    return this.contexts.resume();
   }
 
   /**
@@ -182,15 +177,16 @@ export class AudioAnalysisService implements OnDestroy {
     return Math.min(SPECTRAL_MAX_HZ, Math.max(SPECTRAL_MIN_HZ, hz));
   }
 
+  /** Disconnects the graph and forgets it; the shared context stays open for its other users. */
   ngOnDestroy(): void {
-    const context = this.context;
-    this.context = null;
+    this.source?.disconnect();
+    this.stage?.output.disconnect();
+    this.analysis?.node.disconnect();
     this.element = null;
     this.source = null;
     this.analysis = null;
     this.stage = null;
     this.node.set(null);
-    void context?.close().catch(() => undefined);
   }
 
   /**

@@ -1,0 +1,32 @@
+<p class="eyebrow">Game over</p>
+<h2 class="verdict">{{ verdict() }}</h2>
+
+<div class="total">
+  <span class="total-value" [appCountUp]="total()"></span>
+  <span class="total-max">/ {{ maxTotal() }}</span>
+</div>
+
+<p class="best" [class.is-new]="isNewBest()">
+  @if (isNewBest()) {
+    <span class="best-badge">New best</span>
+  } @else {
+    Best {{ best() }}
+  }
+</p>
+
+<ol class="bars" aria-label="Rounds">
+  @for (bar of bars(); track $index) {
+    <li class="bar" [style.--bar]="bar.color" [style.--fill]="bar.fill" [style.--i]="$index">
+      <span class="visually-hidden">{{ bar.spoken }}</span>
+      <span class="bar-points" aria-hidden="true">{{ bar.points }}</span>
+      <span class="bar-column" aria-hidden="true"><span class="bar-fill"></span></span>
+      <span class="bar-label" aria-hidden="true">{{ bar.label }}</span>
+      <span class="bar-error" aria-hidden="true">{{ bar.error }}</span>
+    </li>
+  }
+</ol>
+
+<div class="actions">
+  <button #playAgainButton type="button" class="primary-button" (click)="playAgain.emit()">Play again</button>
+  <a class="ghost-button" routerLink="/">Back to the player</a>
+</div>

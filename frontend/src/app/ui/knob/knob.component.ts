@@ -26,7 +26,7 @@ import {
   WheelStepper,
 } from './knob-math';
 
-/** Pointer travel, in CSS pixels, that sweeps the whole range. */
+/** Default pointer travel, in CSS pixels, that sweeps the whole range. */
 const DRAG_RANGE_PX = 240;
 /** Holding Shift divides the drag speed by this factor. */
 const FINE_DRAG_DIVISOR = 5;
@@ -127,6 +127,11 @@ export class KnobComponent implements AfterViewInit {
   /** CSS colour of the value arc, its glow and the pointer tip. */
   readonly accent = input('var(--c-text)');
   readonly disabled = input(false, { transform: booleanAttribute });
+  /**
+   * Pointer travel, in CSS pixels, that sweeps the whole range. A longer travel makes a drag
+   * finer, which matters on touch screens, where there is no Shift key for fine control.
+   */
+  readonly travel = input(DRAG_RANGE_PX);
 
   /** Proposed value, on every change while an adjustment is under way. */
   readonly valueChange = output<number>();
@@ -203,7 +208,7 @@ export class KnobComponent implements AfterViewInit {
       drag.engaged = true;
     }
     const { min, max } = this.range();
-    const unitsPerPixel = (max - min) / DRAG_RANGE_PX / (drag.fine ? FINE_DRAG_DIVISOR : 1);
+    const unitsPerPixel = (max - min) / this.travel() / (drag.fine ? FINE_DRAG_DIVISOR : 1);
     let value = drag.anchorValue + travel * unitsPerPixel;
     // Toggling Shift changes the speed from the current position on. Pushing past an end
     // re-anchors there, so the knob responds as soon as the pointer turns back.

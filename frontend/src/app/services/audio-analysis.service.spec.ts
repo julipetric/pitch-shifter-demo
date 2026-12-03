@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AudioAnalysisService } from './audio-analysis.service';
+import { AudioContextService } from './audio-context.service';
 
 const SAMPLE_RATE = 48_000;
 
@@ -103,17 +104,21 @@ describe('AudioAnalysisService', () => {
     expect(service.analyser()).toBeNull();
   });
 
-  it('stays detached when the element already feeds another context, and closes the context it opened', async () => {
+  it('stays detached when the element already feeds another context', async () => {
     const audio = audioElement();
     const other = new AudioContext();
     other.createMediaElementSource(audio);
-    const close = spyOn(AudioContext.prototype, 'close').and.callThrough();
 
     expect(service.attach(audio)).toBeFalse();
     expect(service.analyser()).toBeNull();
-    expect(close).toHaveBeenCalledTimes(1);
 
     await other.close();
+  });
+
+  it('builds its graph in the shared audio context', () => {
+    service.attach(audioElement());
+
+    expect(service.analyser()?.context).toBe(TestBed.inject(AudioContextService).current() as AudioContext);
   });
 
   it('reads silence from an element that is not playing', () => {
@@ -136,14 +141,14 @@ describe('AudioAnalysisService', () => {
     await expectAsync(settledWithin(service.resume(), 100)).toBeResolved();
   });
 
-  it('closes its audio context when destroyed', () => {
+  it('releases its graph when destroyed, leaving the shared context to its other users', () => {
     service.attach(audioElement());
     const context = service.analyser()?.context as AudioContext;
     const close = spyOn(context, 'close').and.callThrough();
 
     service.ngOnDestroy();
 
-    expect(close).toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
     expect(service.analyser()).toBeNull();
     expect(service.level()).toBe(0);
   });
@@ -152,7 +157,7 @@ describe('AudioAnalysisService', () => {
     let offline: OfflineAnalysisService;
 
     beforeEach(() => {
-      offline = new OfflineAnalysisService();
+      offline = TestBed.runInInjectionContext(() => new OfflineAnalysisService());
     });
 
     afterEach(() => offline.ngOnDestroy());

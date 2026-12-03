@@ -19,6 +19,7 @@ import { KnobComponent } from './knob.component';
       [valueText]="valueText()"
       [accent]="accent()"
       [disabled]="disabled()"
+      [travel]="travel()"
       (valueChange)="onChange($event)"
       (valueCommit)="commits.push($event)"
     />
@@ -37,6 +38,7 @@ class HostComponent {
   readonly valueText = signal('100 percent');
   readonly accent = signal('var(--c-text)');
   readonly disabled = signal(false);
+  readonly travel = signal(240);
   readonly changes: number[] = [];
   readonly commits: number[] = [];
 
@@ -296,6 +298,16 @@ describe('KnobComponent', () => {
       pointer('pointerup', 132, 100);
 
       expect(host.commits).toEqual([110]);
+    });
+
+    it('spreads the range over a longer travel when one is set', () => {
+      update(() => host.travel.set(480));
+
+      pointer('pointerdown', 100, 100);
+      pointer('pointermove', 100, 68);
+
+      // 75 % of tempo over 480 px: 6.4 px per percent.
+      expect(host.value()).toBe(105);
     });
 
     it('drags five times finer with Shift', () => {

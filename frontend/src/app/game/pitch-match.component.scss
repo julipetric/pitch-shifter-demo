@@ -1,0 +1,431 @@
+// Pitch Match: a header with the round pips and the score over an "arena" card, which shows
+// one panel per phase. The host carries the phase as `data-phase` and the colour of the
+// player's note as `--note`, unset until the knob is the player's.
+
+:host {
+  display: block;
+  --note-glow: var(--note, rgb(242 241 247 / 0.5));
+}
+
+.game {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--gutter) var(--space-6);
+}
+
+// ---- Header ----------------------------------------------------------------------------
+
+.game-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 40px;
+  animation: panel-in var(--dur-slow) var(--ease-out) both;
+}
+
+.game-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+app-round-pips {
+  margin-left: auto;
+}
+
+.score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.score-label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--c-text-dim);
+}
+
+.score-value {
+  min-width: 3ch;
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+}
+
+// ---- Arena -----------------------------------------------------------------------------
+
+.arena {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: clamp(460px, 62vh, 600px);
+  padding: clamp(20px, 4vw, 40px) clamp(16px, 3vw, 32px);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-l);
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgb(255 255 255 / 0.025), transparent 70%),
+    var(--c-surface);
+  overflow: hidden;
+}
+
+// Confetti flies over the panel.
+app-particle-burst {
+  z-index: 2;
+}
+
+.panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  animation: panel-in var(--dur-slow) var(--ease-out) both;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+// ---- Intro -----------------------------------------------------------------------------
+
+.intro {
+  text-align: center;
+}
+
+// Rings of the spectral scale around a gold bullseye, breathing outwards in turn.
+.intro-mark {
+  width: 112px;
+  height: 112px;
+  fill: none;
+  stroke-width: 2.5;
+  overflow: visible;
+
+  circle {
+    transform-origin: 60px 60px;
+    animation: ring-breathe 2.8s ease-in-out infinite;
+  }
+
+  @for $i from 1 through 5 {
+    circle:nth-child(#{$i}) {
+      animation-delay: #{($i - 1) * 0.14}s;
+    }
+  }
+}
+
+@keyframes ring-breathe {
+  50% {
+    transform: scale(1.06);
+    opacity: 0.7;
+  }
+}
+
+.intro-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 9vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.intro-lede {
+  max-width: 34ch;
+  font-size: var(--fs-lg);
+  color: var(--c-text-dim);
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--c-text-dim);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+// The start button breathes a spectral glow: the one thing to press on the screen.
+.start-button {
+  height: 56px;
+  margin-top: var(--space-2);
+  padding: 0 56px;
+  font-size: var(--fs-lg);
+  animation: invite 2.4s ease-in-out infinite;
+}
+
+@keyframes invite {
+  50% {
+    box-shadow:
+      0 0 0 6px rgb(242 241 247 / 0.06),
+      0 0 32px 2px color-mix(in srgb, var(--spectral-2) 45%, transparent);
+  }
+}
+
+.intro-foot {
+  display: flex;
+  gap: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--c-text-faint);
+
+  strong {
+    color: var(--c-text);
+    font-family: var(--font-display);
+  }
+}
+
+// ---- Play: listening, tuning, result ---------------------------------------------------
+
+.prompt {
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-text-dim);
+}
+
+.dial-zone {
+  --knob-size: clamp(150px, 40vw, 196px);
+  // The dial sits a little above the middle of the knob, which has more text below it.
+  --dial-y: calc(50% - 12px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 4vw, 32px);
+  padding: var(--space-3) 0;
+}
+
+app-knob {
+  position: relative;
+  z-index: 1;
+  transition: filter var(--dur-med) var(--ease-out);
+}
+
+:host([data-phase='tuning']) app-knob {
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--note-glow) 40%, transparent));
+}
+
+.halo,
+.ripple {
+  position: absolute;
+  left: 50%;
+  top: var(--dial-y);
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+// A pool of the player's note colour under the knob.
+.halo {
+  width: calc(var(--knob-size) * 2);
+  aspect-ratio: 1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--note-glow) 26%, transparent), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+
+  :host([data-phase='tuning']) &,
+  :host([data-phase='result']) & {
+    opacity: 1;
+  }
+}
+
+// Rings that spread from the knob while the target sounds. They stay neutral: their colour
+// would give the target away.
+.ripple {
+  width: var(--knob-size);
+  aspect-ratio: 1;
+  border: 2px solid rgb(242 241 247 / 0.55);
+  opacity: 0;
+
+  .is-sounding & {
+    animation: ripple 1.5s var(--ease-out) infinite;
+  }
+
+  .is-sounding &:nth-child(2) {
+    animation-delay: 0.5s;
+  }
+
+  .is-sounding &:nth-child(3) {
+    animation-delay: 1s;
+  }
+}
+
+@keyframes ripple {
+  from {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+// Without motion, one still ring marks the sounding target.
+@media (prefers-reduced-motion: reduce) {
+  .is-sounding .ripple:first-child {
+    opacity: 0.5;
+    transform: scale(1.15);
+  }
+
+  .start-button,
+  .intro-mark circle {
+    animation: none;
+  }
+}
+
+.nudge {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--c-line-strong);
+  border-radius: 50%;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-med) var(--ease-out);
+
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--c-surface-3);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.9);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.3;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.hear-button {
+  height: 48px;
+  padding: 0 var(--space-4);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  &:active:not(:disabled) {
+    color: var(--c-text);
+    background: var(--c-surface-2);
+  }
+}
+
+.primary-button:disabled,
+.hear-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+  transform: none;
+  box-shadow: none;
+}
+
+.actions kbd {
+  height: 20px;
+  min-width: 20px;
+  margin-left: 2px;
+  font-size: 0.6875rem;
+}
+
+.primary-button kbd {
+  border-color: rgb(15 15 21 / 0.2);
+  background: rgb(15 15 21 / 0.1);
+  color: var(--c-bg);
+}
+
+// Touch screens have no keys to hint at.
+@media (hover: none) {
+  .actions kbd,
+  .steps {
+    display: none;
+  }
+}
+
+.no-sound {
+  position: absolute;
+  bottom: var(--space-4);
+  left: var(--space-4);
+  right: var(--space-4);
+  z-index: 1;
+  font-size: var(--fs-sm);
+  color: var(--c-offline);
+  text-align: center;
+}
+
+// ---- Small screens ---------------------------------------------------------------------
+
+@media (max-width: 560px) {
+  // The section switch in the top bar names the game; the heading stays for screen readers.
+  .game-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  app-round-pips {
+    margin-left: 0;
+  }
+
+  .score {
+    margin-left: auto;
+  }
+
+  // The result needs the room: the knob steps back while it shows.
+  :host([data-phase='result']) .dial-zone {
+    --knob-size: 112px;
+  }
+}

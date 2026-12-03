@@ -137,8 +137,11 @@ export class PlaybackEngine implements OnDestroy {
   }
 
   /**
-   * Takes control of `element`: it plays the track file with the current parameters, and its
-   * events drive the state signals. Attaching the same element again does nothing.
+   * Takes control of `element`: it loads the track file with the current parameters, paused,
+   * at the position the engine kept from any element it held before, and its events drive the
+   * state signals. Attaching the same element again does nothing.
+   *
+   * The engine outlives the player view, which attaches a fresh element each time it is shown.
    */
   attach(element: HTMLAudioElement): void {
     if (element === this.element) return;
@@ -149,13 +152,21 @@ export class PlaybackEngine implements OnDestroy {
     element.preload = 'metadata';
     element.volume = this.effectiveVolume();
     this.listen(element);
-    this.load(0);
+    const length = this.length();
+    this.load(length > 0 && this.position() < length ? this.position() : 0);
   }
 
-  /** Releases the element: playback stops and its events no longer reach the engine. */
+  /**
+   * Releases the element: playback stops, its events no longer reach the engine and nothing
+   * resumes on its own when an element is attached again. The parameters, volume and position
+   * stay.
+   */
   detach(): void {
     this.removeListeners?.();
     this.removeListeners = null;
+    this.wantsPlayback = false;
+    this.switching = false;
+    this.pendingSeek = null;
     this.element?.pause();
     this.element = null;
     this.playing.set(false);

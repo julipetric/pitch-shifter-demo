@@ -1,0 +1,184 @@
+// The result card. `--tier` colours the rating, `--target` and `--guess` the two notes, and
+// `--offset` (-1 to 1) places the player's note on the meter.
+
+:host {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  width: min(100%, 420px);
+  text-align: center;
+}
+
+.headline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+// The rating lands with an overshoot, like a stamp.
+.rating {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 7vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--tier);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--tier) 55%, transparent);
+  animation: stamp 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.points {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--c-text);
+  animation: rise 420ms var(--ease-out) 180ms both;
+}
+
+.error {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--c-text-dim);
+  font-variant-numeric: tabular-nums;
+  animation: rise 420ms var(--ease-out) 240ms both;
+}
+
+:host([data-tier='off']) .rating {
+  text-shadow: none;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+// ---- Tuning meter ----------------------------------------------------------------------
+
+.meter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-2);
+  animation: rise 420ms var(--ease-out) 300ms both;
+}
+
+.meter-end {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--c-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.meter-track {
+  position: relative;
+  height: 28px;
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 0.5px), var(--c-line-strong) 0 calc(50% + 0.5px), transparent 0)
+      0 0 / 100% 100%,
+    var(--c-bg);
+  box-shadow: inset 0 0 0 1px var(--c-line);
+}
+
+// The Great band: 15 cents either side of the target.
+.meter-zone {
+  position: absolute;
+  inset: 4px calc(50% - 15%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--target) 16%, transparent);
+}
+
+.meter-target,
+.meter-guess {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+.meter-target {
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  background: var(--target);
+  box-shadow: 0 0 0 3px var(--c-bg), 0 0 14px var(--target);
+}
+
+// The player's note slides out from the target to where it landed.
+.meter-guess {
+  left: calc(50% + var(--offset) * (50% - 12px));
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--guess);
+  background: var(--c-bg);
+  animation: slide-out 640ms cubic-bezier(0.34, 1.3, 0.64, 1) 320ms both;
+}
+
+@keyframes slide-out {
+  from {
+    left: 50%;
+    opacity: 0;
+  }
+}
+
+// ---- Notes -----------------------------------------------------------------------------
+
+.notes {
+  display: flex;
+  gap: var(--space-5);
+  margin: 0;
+  animation: rise 420ms var(--ease-out) 360ms both;
+
+  > div {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+  }
+
+  dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--c-text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+}
+
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.target-swatch {
+  background: var(--target);
+}
+
+.guess-swatch {
+  box-shadow: inset 0 0 0 2.5px var(--guess);
+}

@@ -111,6 +111,51 @@ describe('PlaybackEngine', () => {
     });
   });
 
+  describe('leaving and returning to the player', () => {
+    it('stops playback when the element is released', () => {
+      spyOn(audio, 'play').and.resolveTo();
+      const pause = spyOn(audio, 'pause').and.callThrough();
+      engine.play();
+      audio.dispatchEvent(new Event('play'));
+      expect(engine.isPlaying()).toBeTrue();
+
+      engine.detach();
+
+      expect(pause).toHaveBeenCalled();
+      expect(engine.isPlaying()).toBeFalse();
+      expect(engine.isBuffering()).toBeFalse();
+    });
+
+    it('loads a new element paused, at the position and with the parameters it kept', () => {
+      audio.metadata(100);
+      spyOn(audio, 'play').and.resolveTo();
+      engine.play();
+      audio.currentTime = 42;
+      audio.dispatchEvent(new Event('timeupdate'));
+      engine.setTempoPercent(80);
+      engine.detach();
+
+      const next = controllableAudio();
+      const play = spyOn(next, 'play').and.resolveTo();
+      engine.attach(next);
+      next.metadata(100);
+
+      expect(play).not.toHaveBeenCalled();
+      expect(next.currentTime).toBe(42);
+      expect(next.playbackRate).toBe(0.8);
+      expect(engine.isPlaying()).toBeFalse();
+    });
+
+    it('ignores the events of a released element', () => {
+      const released = audio;
+      engine.detach();
+
+      released.dispatchEvent(new Event('play'));
+
+      expect(engine.isPlaying()).toBeFalse();
+    });
+  });
+
   describe('processing parameters', () => {
     it('applies the tempo as the playback rate, without any request', () => {
       engine.setTempoPercent(80);

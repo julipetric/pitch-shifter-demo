@@ -1,0 +1,139 @@
+<main class="game">
+  @if (phase() !== 'intro') {
+    <header class="game-head">
+      <h1 class="game-title">Pitch Match</h1>
+      <app-round-pips [count]="session.roundCount" [current]="session.roundIndex()" [results]="session.results()" />
+      <p class="score">
+        <span class="score-label">Score</span>
+        <span class="score-value" [appCountUp]="session.totalScore()"></span>
+      </p>
+    </header>
+  }
+
+  <section class="arena" aria-label="Game">
+    <app-particle-burst />
+
+    @switch (phase()) {
+      @case ('intro') {
+        <div class="panel intro">
+          <svg class="intro-mark" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="56" stroke="var(--spectral-0)" />
+            <circle cx="60" cy="60" r="44" stroke="var(--spectral-1)" />
+            <circle cx="60" cy="60" r="32" stroke="var(--spectral-2)" />
+            <circle cx="60" cy="60" r="20" stroke="var(--spectral-3)" />
+            <circle cx="60" cy="60" r="8" fill="var(--spectral-4)" stroke="none" />
+          </svg>
+          <h1 class="intro-title">Pitch Match</h1>
+          <p class="intro-lede">Hear a note, then turn the knob until yours matches it. Five rounds, scored to the cent.</p>
+          <ol class="steps">
+            <li><kbd>T</kbd> Hear the target</li>
+            <li><kbd>←</kbd><kbd>→</kbd> Tune your note</li>
+            <li><kbd>Enter</kbd> Lock it in</li>
+          </ol>
+          <button type="button" class="primary-button start-button" (click)="start()">Start</button>
+          <p class="intro-foot">
+            @if (best() > 0) {
+              <span>Best <strong>{{ best() }}</strong></span>
+            }
+            <span>Best with headphones</span>
+          </p>
+        </div>
+      }
+      @case ('summary') {
+        <div class="panel">
+          <app-game-summary
+            [results]="session.results()"
+            [total]="session.totalScore()"
+            [best]="best()"
+            [isNewBest]="isNewBest()"
+            (playAgain)="start()"
+          />
+        </div>
+      }
+      @default {
+        <div class="panel play">
+          <p class="prompt">{{ prompt() }}</p>
+
+          <div class="dial-zone" [class.is-sounding]="isTargetSounding()">
+            <span class="ripple" aria-hidden="true"></span>
+            <span class="ripple" aria-hidden="true"></span>
+            <span class="ripple" aria-hidden="true"></span>
+            <span class="halo" aria-hidden="true"></span>
+
+            <button
+              type="button"
+              class="nudge"
+              aria-label="5 cents lower"
+              [disabled]="!canTune()"
+              (click)="nudge(-1)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            </button>
+            <app-knob
+              label="Your note"
+              [value]="session.offset()"
+              [min]="knobMin"
+              [max]="knobMax"
+              [step]="knobStep"
+              [largeStep]="1"
+              [neutral]="0"
+              [travel]="knobTravel"
+              [readout]="knobReadout()"
+              [caption]="knobCaption()"
+              [valueText]="knobValueText()"
+              [accent]="noteColor() ?? 'var(--c-text)'"
+              [disabled]="!canTune()"
+              (valueChange)="onKnobChange($event)"
+            />
+            <button
+              type="button"
+              class="nudge"
+              aria-label="5 cents higher"
+              [disabled]="!canTune()"
+              (click)="nudge(1)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+            </button>
+          </div>
+
+          @if (phase() === 'result' && result(); as locked) {
+            <app-round-result [result]="locked" />
+          }
+
+          <div class="actions">
+            <button
+              type="button"
+              class="ghost-button hear-button"
+              [disabled]="!canHearTarget()"
+              (pointerdown)="$event.button === 0 && hearTargetStart()"
+              (pointerup)="hearTargetEnd()"
+              (pointerleave)="hearTargetEnd()"
+              (pointercancel)="hearTargetEnd()"
+              (contextmenu)="$event.preventDefault()"
+              (click)="onHearTargetClick($event)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+                <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
+              </svg>
+              Hear target <kbd>T</kbd>
+            </button>
+            @if (phase() === 'result') {
+              <button #nextButton type="button" class="primary-button" (click)="next()">{{ nextLabel() }}</button>
+            } @else {
+              <button type="button" class="primary-button" [disabled]="!canTune()" (click)="lockIn()">
+                Lock in <kbd>Enter</kbd>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    }
+
+    @if (!hasSound()) {
+      <p class="no-sound" role="alert">Sound isn’t available in this browser, so the notes can’t play.</p>
+    }
+  </section>
+
+  <p class="visually-hidden" role="status" aria-live="polite">{{ announcement() }}</p>
+</main>

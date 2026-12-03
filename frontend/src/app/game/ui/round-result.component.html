@@ -1,0 +1,26 @@
+<div class="headline">
+  <span class="rating">{{ label() }}</span>
+  <span class="points">+{{ points() }}</span>
+</div>
+<p class="error">{{ error() }}</p>
+
+<div class="meter" aria-hidden="true">
+  <span class="meter-end">Flat</span>
+  <div class="meter-track">
+    <span class="meter-zone"></span>
+    <span class="meter-target"></span>
+    <span class="meter-guess"></span>
+  </div>
+  <span class="meter-end">Sharp</span>
+</div>
+
+<dl class="notes">
+  <div>
+    <dt><span class="swatch target-swatch" aria-hidden="true"></span>Target</dt>
+    <dd>{{ targetHz() }}</dd>
+  </div>
+  <div>
+    <dt><span class="swatch guess-swatch" aria-hidden="true"></span>You</dt>
+    <dd>{{ guessHz() }}</dd>
+  </div>
+</dl>
