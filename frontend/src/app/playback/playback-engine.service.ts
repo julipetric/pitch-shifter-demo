@@ -3,22 +3,13 @@ import { effectivePitchSemitones } from '../music/intervals';
 import { AudioAnalysisService } from '../services/audio-analysis.service';
 import { AudioProcessingParams } from '../services/audio-api.service';
 import { DEFAULT_TRACK } from '../track';
-import { ServerPitchRoute } from './server-pitch-route';
+import { PitchShiftStage, supportsPitchShifting } from './pitch-shift-stage';
 import { clampToSource, progressFraction, tempoToRate, toPlaybackSeconds } from './timeline';
 
 /** Volume of a new session, and the volume unmuting restores after the slider reached 0. */
 export const DEFAULT_VOLUME = 0.8;
 
 export const NEUTRAL_PARAMS: AudioProcessingParams = { tempoPercent: 100, preservePitch: true, pitchSemitones: 0 };
-
-/**
- * How the current parameters are rendered:
- * - `native`: the element plays the track file; `playbackRate` and `preservesPitch` give the
- *   tempo and the tape mode, with no request to any server.
- * - `server-pitch`: a pitch shift at constant tempo, which no media-element API produces;
- *   {@link ServerPitchRoute} plays it from the API's render.
- */
-export type PlaybackRoute = 'native' | 'server-pitch';
 
 /** The media-element properties the processing parameters set. */
 export interface PlaybackRateTarget {
@@ -56,11 +47,13 @@ type MediaEventName = 'play' | 'pause' | 'playing' | 'waiting' | 'canplay' | 'ti
  * The player's audio: the only code that touches the `<audio>` element.
  *
  * It plays the track file from the app's own origin and applies the processing parameters as
- * soon as they change. Tempo is the element's playback rate and tape mode switches off its
- * pitch preservation, so neither needs a request. A pitch shift at constant tempo goes through
- * {@link ServerPitchRoute}. On the first play the element is routed through
- * {@link AudioAnalysisService}, which feeds the live spectrum and the stage light and can host
- * a processing stage between the element and the speakers.
+ * soon as they change, all in the browser:
+ * - Tempo is the element's playback rate. With pitch preserved the browser time-stretches; in
+ *   tape mode `preservesPitch` is off and the pitch follows the speed.
+ * - A pitch shift at constant tempo is the {@link PitchShiftStage}, an AudioWorklet that
+ *   {@link AudioAnalysisService} hosts between the element and the analyser, so the speakers,
+ *   the live spectrum and the stage light all get the shifted audio. Tempo and shift compose:
+ *   the element stretches time and the stage moves the pitch.
  *
  * Positions are kept on the source timeline, where the element reports `currentTime` at any
  * rate; {@link currentTime} and {@link duration} convert them to the playback timeline.
@@ -76,11 +69,17 @@ export class PlaybackEngine implements OnDestroy {
   private readonly tempo = signal(NEUTRAL_PARAMS.tempoPercent);
   private readonly preserve = signal(NEUTRAL_PARAMS.preservePitch);
   private readonly pitch = signal(NEUTRAL_PARAMS.pitchSemitones);
+  private readonly pitchShifting = signal(supportsPitchShifting());
 
   readonly tempoPercent = this.tempo.asReadonly();
   readonly preservePitch = this.preserve.asReadonly();
   /** Semitone offset applied while pitch is preserved; always 0 in tape mode. */
   readonly pitchSemitones = this.pitch.asReadonly();
+  /**
+   * False where the browser cannot shift pitch at constant tempo: it lacks AudioWorklet, Web
+   * Audio failed to start, or the processor did not load. Tempo and tape mode still work.
+   */
+  readonly canShiftPitch = this.pitchShifting.asReadonly();
   readonly params = computed<AudioProcessingParams>(() => ({
     tempoPercent: this.tempo(),
     preservePitch: this.preserve(),
@@ -91,7 +90,6 @@ export class PlaybackEngine implements OnDestroy {
   readonly isProcessingActive = computed(() => this.tempo() !== 100 || this.pitch() !== 0);
   /** Semitones the processed audio sits above the original, whichever mode produces them. */
   readonly effectiveSemitones = computed(() => effectivePitchSemitones(this.params()));
-  readonly route = computed<PlaybackRoute>(() => (this.preserve() && this.pitch() !== 0 ? 'server-pitch' : 'native'));
 
   // ---- Element state -------------------------------------------------------------------
 
@@ -124,28 +122,19 @@ export class PlaybackEngine implements OnDestroy {
 
   private element: HTMLAudioElement | null = null;
   private removeListeners: (() => void) | null = null;
-  /** Source position where the loaded media starts: 0 for the track file, later for a render. */
-  private mediaOffset = 0;
-  /** True while the element plays the track file, whose metadata gives the source duration. */
-  private onTrackFile = true;
   /** Element position to seek to once newly loaded media has its metadata. */
   private pendingSeek: number | null = null;
-  /** True while a new source loads; pauses the browser reports meanwhile are not the listener's. */
+  /** True while the source loads; pauses the browser reports meanwhile are not the listener's. */
   private switching = false;
-  /** Whether the listener wants playback running, across source changes. */
+  /** Whether the listener wants playback running, across source loads. */
   private wantsPlayback = false;
+  /** The pitch shifter in the analysis graph; null until the first play builds the graph. */
+  private pitchStage: PitchShiftStage | null = null;
 
-  /** Pitch shifts at constant tempo, served by the API. */
-  private readonly serverPitch = new ServerPitchRoute({
-    active: computed(() => this.route() === 'server-pitch'),
-    pitchSemitones: this.pitch,
-    position: () => this.livePosition(),
-    loadRender: (url, startSeconds) => this.load(url, startSeconds, startSeconds, false),
-    loadTrack: (atSeconds) => this.load(this.track.url, 0, atSeconds, true),
-  });
-
-  /** State of the server pitch route, for the processed lane. */
-  readonly serverPitchState = this.serverPitch.state;
+  constructor() {
+    // The analysis builds the stage in its audio context, which the first play creates.
+    this.analysis.setStage((context) => this.createPitchStage(context));
+  }
 
   /**
    * Takes control of `element`: it plays the track file with the current parameters, and its
@@ -155,12 +144,12 @@ export class PlaybackEngine implements OnDestroy {
     if (element === this.element) return;
     this.detach();
     this.element = element;
-    // The analyser reads a cross-origin render only when the element requested it with CORS.
+    // Web Audio reads a cross-origin source only when the element requested it with CORS.
     element.crossOrigin = 'anonymous';
     element.preload = 'metadata';
     element.volume = this.effectiveVolume();
     this.listen(element);
-    this.load(this.track.url, 0, 0, true);
+    this.load(0);
   }
 
   /** Releases the element: playback stops and its events no longer reach the engine. */
@@ -180,12 +169,13 @@ export class PlaybackEngine implements OnDestroy {
 
   /**
    * Starts playback. Call it from a user gesture: the first call creates the audio context of
-   * the analysis, and browsers start an audio context only after one.
+   * the analysis, and with it the pitch shifter, and browsers start an audio context only after
+   * one. Without Web Audio the element plays directly, with tempo but no pitch shift.
    */
   play(): void {
     const element = this.element;
     if (!element) return;
-    this.analysis.attach(element);
+    if (!this.analysis.attach(element)) this.disablePitchShifting();
     void this.analysis.resume();
     this.wantsPlayback = true;
     this.buffering.set(true);
@@ -203,17 +193,16 @@ export class PlaybackEngine implements OnDestroy {
     if (!element || this.length() <= 0) return;
     const target = clampToSource(sourceSeconds, this.length());
     this.position.set(target);
-    if (this.serverPitch.seek(target)) return;
     if (element.readyState < HTMLMediaElement.HAVE_METADATA) {
-      this.pendingSeek = target - this.mediaOffset;
+      this.pendingSeek = target;
       return;
     }
-    element.currentTime = target - this.mediaOffset;
+    element.currentTime = target;
   }
 
   /** Loads the track file again from the current position, after a playback error. */
   retry(): void {
-    this.load(this.track.url, 0, this.position(), true);
+    this.load(this.position());
   }
 
   setTempoPercent(tempoPercent: number): void {
@@ -228,17 +217,25 @@ export class PlaybackEngine implements OnDestroy {
     this.applyParams();
   }
 
-  /** Sets the semitone offset; ignored in tape mode, where the pitch follows the tempo. */
+  /**
+   * Sets the semitone offset, heard at once: call it on every change of the control, not only
+   * when an adjustment ends. Ignored in tape mode, where the pitch follows the tempo, and where
+   * the browser cannot shift pitch.
+   */
   setPitchSemitones(pitchSemitones: number): void {
-    if (!this.preserve()) return;
+    if (!this.preserve() || !this.pitchShifting()) return;
     this.pitch.set(pitchSemitones);
+    this.applyPitch();
   }
 
-  /** Applies a whole parameter set at once, as a preset does. */
+  /**
+   * Applies a whole parameter set at once, as a preset does. Its pitch offset is dropped where
+   * the browser cannot shift pitch.
+   */
   setParams(params: AudioProcessingParams): void {
     this.tempo.set(params.tempoPercent);
     this.preserve.set(params.preservePitch);
-    this.pitch.set(params.preservePitch ? params.pitchSemitones : 0);
+    this.pitch.set(params.preservePitch && this.pitchShifting() ? params.pitchSemitones : 0);
     this.applyParams();
   }
 
@@ -263,7 +260,7 @@ export class PlaybackEngine implements OnDestroy {
   livePosition(): number {
     const element = this.element;
     if (!element || this.pendingSeek !== null) return this.position();
-    return this.mediaOffset + element.currentTime;
+    return element.currentTime;
   }
 
   /** {@link progress} read straight from the element, for animation frames. */
@@ -272,32 +269,50 @@ export class PlaybackEngine implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.serverPitch.dispose();
+    this.analysis.setStage(null);
+    this.pitchStage = null;
     this.detach();
   }
 
   private applyParams(): void {
     if (this.element) applyPlaybackParams(this.element, this.playbackRate(), this.preserve());
+    this.applyPitch();
+  }
+
+  /** Sends the offset to the shifter. It is 0 in tape mode, where the playback rate moves the pitch. */
+  private applyPitch(): void {
+    this.pitchStage?.setSemitones(this.pitch());
+  }
+
+  private createPitchStage(context: BaseAudioContext): PitchShiftStage {
+    const stage = new PitchShiftStage(context, this.pitch());
+    this.pitchStage = stage;
+    void stage.ready.then((running) => {
+      if (!running && this.pitchStage === stage) this.disablePitchShifting();
+    });
+    return stage;
+  }
+
+  /** Returns the pitch to the original and keeps it there, for a browser that cannot shift it. */
+  private disablePitchShifting(): void {
+    this.pitchShifting.set(false);
+    this.pitch.set(0);
+    this.applyPitch();
   }
 
   private applyVolume(): void {
     if (this.element) this.element.volume = this.effectiveVolume();
   }
 
-  /**
-   * Points the element at `url`, media whose first sample lies `offsetSeconds` into the source
-   * timeline, and continues from `startSeconds` there, playing on if the listener was.
-   */
-  private load(url: string, offsetSeconds: number, startSeconds: number, trackFile: boolean): void {
+  /** Loads the track file into the element from `startSeconds`, playing on if the listener was. */
+  private load(startSeconds: number): void {
     const element = this.element;
     if (!element) return;
-    this.mediaOffset = offsetSeconds;
-    this.onTrackFile = trackFile;
-    this.pendingSeek = startSeconds > offsetSeconds ? startSeconds - offsetSeconds : null;
+    this.pendingSeek = startSeconds > 0 ? startSeconds : null;
     this.switching = true;
     this.failed.set(false);
     this.position.set(startSeconds);
-    element.src = url;
+    element.src = this.track.url;
     this.applyParams();
     if (this.wantsPlayback) {
       this.buffering.set(true);
@@ -307,7 +322,7 @@ export class PlaybackEngine implements OnDestroy {
 
   private startElement(element: HTMLAudioElement): void {
     element.play().catch((error: unknown) => {
-      // A source change interrupts the pending play() with an AbortError; load() plays again.
+      // Loading the source interrupts a pending play() with an AbortError; load() plays again.
       if (error instanceof DOMException && error.name === 'AbortError') return;
       this.wantsPlayback = false;
       this.buffering.set(false);
@@ -332,7 +347,7 @@ export class PlaybackEngine implements OnDestroy {
         if (element.paused) this.buffering.set(false);
       },
       timeupdate: () => {
-        if (this.pendingSeek === null) this.position.set(this.mediaOffset + element.currentTime);
+        if (this.pendingSeek === null) this.position.set(element.currentTime);
       },
       loadedmetadata: () => this.onMetadata(element),
       ended: () => {
@@ -352,7 +367,7 @@ export class PlaybackEngine implements OnDestroy {
 
   private onMetadata(element: HTMLAudioElement): void {
     this.switching = false;
-    if (this.onTrackFile && Number.isFinite(element.duration) && element.duration > 0) {
+    if (Number.isFinite(element.duration) && element.duration > 0) {
       this.length.set(element.duration);
     }
     if (this.pendingSeek !== null) {
@@ -365,7 +380,6 @@ export class PlaybackEngine implements OnDestroy {
     this.switching = false;
     this.pendingSeek = null;
     this.buffering.set(false);
-    if (this.serverPitch.handleMediaError()) return;
     this.failed.set(true);
   }
 }

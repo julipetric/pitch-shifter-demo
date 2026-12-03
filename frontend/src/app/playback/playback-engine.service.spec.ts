@@ -1,9 +1,9 @@
-import { signal, WritableSignal } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { AUDIO_API_BASE_URL } from '../audio-api.token';
-import { BackendStatus, BackendStatusService } from '../services/backend-status.service';
+import { cents, peakFrequency } from '../dsp/testing/signal-analysis';
+import { AudioAnalysisService, AudioStageFactory } from '../services/audio-analysis.service';
 import { applyPlaybackParams, DEFAULT_VOLUME, PlaybackEngine, PlaybackRateTarget } from './playback-engine.service';
-import { SERVER_PITCH_SETTLE_MS } from './server-pitch-route';
+import { PitchShiftStage } from './pitch-shift-stage';
 
 /**
  * An audio element whose media state the test controls: its duration, position and ready
@@ -78,22 +78,17 @@ describe('applyPlaybackParams', () => {
 describe('PlaybackEngine', () => {
   let engine: PlaybackEngine;
   let audio: ReturnType<typeof controllableAudio>;
-  let backend: WritableSignal<BackendStatus>;
-  let reportFailure: jasmine.Spy;
   let fetchSpy: jasmine.Spy;
+  let setStage: jasmine.Spy<AudioAnalysisService['setStage']>;
 
   const srcUrl = () => new URL(audio.src, document.baseURI);
 
   beforeEach(() => {
-    backend = signal<BackendStatus>({ kind: 'unknown' });
-    reportFailure = jasmine.createSpy('reportFailure').and.callFake(() => backend.set({ kind: 'unavailable' }));
     fetchSpy = spyOn(window, 'fetch').and.rejectWith(new Error('No network in unit tests'));
     TestBed.configureTestingModule({
-      providers: [
-        { provide: AUDIO_API_BASE_URL, useValue: 'https://api.example.com' },
-        { provide: BackendStatusService, useValue: { status: backend.asReadonly(), reportFailure } },
-      ],
+      providers: [{ provide: AUDIO_API_BASE_URL, useValue: 'https://api.example.com' }],
     });
+    setStage = spyOn(TestBed.inject(AudioAnalysisService), 'setStage').and.callThrough();
     engine = TestBed.inject(PlaybackEngine);
     audio = controllableAudio();
     engine.attach(audio);
@@ -133,7 +128,6 @@ describe('PlaybackEngine', () => {
 
       expect(audio.preservesPitch).toBeFalse();
       expect(engine.pitchSemitones()).toBe(0);
-      expect(engine.route()).toBe('native');
     });
 
     it('applies a whole parameter set, dropping the offset of tape mode', () => {
@@ -257,97 +251,92 @@ describe('PlaybackEngine', () => {
   });
 
   describe('pitch at constant tempo', () => {
-    beforeEach(() => audio.metadata(100));
+    const SAMPLE_RATE = 48_000;
+    const A4 = 440;
 
-    const shiftPitch = (semitones: number) => {
-      engine.setPitchSemitones(semitones);
-      TestBed.flushEffects();
+    /** The stage the engine builds in the analysis graph, here built in an offline context. */
+    const buildStage = (context: BaseAudioContext) => {
+      const factory = setStage.calls.mostRecent().args[0] as AudioStageFactory;
+      return factory(context) as PitchShiftStage;
     };
 
-    it('keeps playing the track file while the API wakes up', fakeAsync(() => {
-      backend.set({ kind: 'waking', attempt: 1 });
+    /** Plays a 440 Hz tone through the engine's stage while `adjust` changes the parameters. */
+    const renderTone = async (adjust: () => void) => {
+      const context = new OfflineAudioContext({ numberOfChannels: 2, length: 1.5 * SAMPLE_RATE, sampleRate: SAMPLE_RATE });
+      const stage = buildStage(context);
+      expect(await stage.ready).toBeTrue();
+      adjust();
+      const tone = new OscillatorNode(context, { frequency: A4 });
+      tone.connect(new GainNode(context, { gain: 0.5 })).connect(stage.input);
+      stage.output.connect(context.destination);
+      tone.start();
+      const rendered = await context.startRendering();
+      return peakFrequency(rendered.getChannelData(0), SAMPLE_RATE, SAMPLE_RATE / 2);
+    };
 
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS);
+    it('hosts the pitch shifter in the analysis graph', () => {
+      expect(setStage).toHaveBeenCalledTimes(1);
+      expect(engine.canShiftPitch()).toBeTrue();
+    });
 
-      expect(engine.route()).toBe('server-pitch');
-      expect(engine.serverPitchState()).toBe('waiting');
+    it('shifts the audio on every change of the pitch, without any request', async () => {
+      const hz = await renderTone(() => {
+        engine.setPitchSemitones(3);
+        engine.setPitchSemitones(7);
+      });
+
+      expect(Math.abs(cents(hz, A4 * Math.pow(2, 7 / 12)))).toBeLessThan(10);
       expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
-    }));
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
 
-    it('plays the API render once the pitch settles, from the current position', fakeAsync(() => {
-      backend.set({ kind: 'ready' });
-      audio.currentTime = 20;
-      engine.setTempoPercent(80);
+    it('builds the stage with the pitch already set', async () => {
+      engine.setPitchSemitones(-5);
 
-      shiftPitch(4);
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS - 1);
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      const hz = await renderTone(() => undefined);
 
-      tick(1);
-      const url = srcUrl();
-      expect(url.origin).toBe('https://api.example.com');
-      expect(url.pathname).toBe('/api/audio/stream');
-      // The render keeps the source timeline; the element still applies the tempo itself.
-      expect(url.searchParams.get('tempoPercent')).toBe('100');
-      expect(url.searchParams.get('pitchSemitones')).toBe('5');
-      expect(url.searchParams.get('startSeconds')).toBe('20');
+      expect(Math.abs(cents(hz, A4 * Math.pow(2, -5 / 12)))).toBeLessThan(10);
+    });
+
+    it('composes the shift with the tempo, which stays the playback rate with pitch preserved', async () => {
+      const hz = await renderTone(() => engine.setParams({ tempoPercent: 80, preservePitch: true, pitchSemitones: 12 }));
+
+      expect(Math.abs(cents(hz, 2 * A4))).toBeLessThan(10);
       expect(audio.playbackRate).toBe(0.8);
       expect(audio.preservesPitch).toBeTrue();
-      expect(engine.serverPitchState()).toBe('streaming');
-    }));
+    });
 
-    it('measures the position of a render from where it starts', fakeAsync(() => {
-      backend.set({ kind: 'ready' });
-      audio.currentTime = 20;
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS);
+    it('leaves the shifter at 0 in tape mode, where the playback rate moves the pitch', async () => {
+      const hz = await renderTone(() => {
+        engine.setPitchSemitones(7);
+        engine.setPreservePitch(false);
+      });
 
-      audio.currentTime = 3;
-      audio.dispatchEvent(new Event('timeupdate'));
+      expect(Math.abs(cents(hz, A4))).toBeLessThan(10);
+    });
 
-      expect(engine.sourceTime()).toBe(23);
-      expect(engine.sourceDuration()).toBe(100);
-    }));
+    it('turns pitch shifting off where the processor cannot load', async () => {
+      const context = new OfflineAudioContext({ numberOfChannels: 2, length: 128, sampleRate: SAMPLE_RATE });
+      spyOn(context.audioWorklet, 'addModule').and.rejectWith(new DOMException('Blocked', 'AbortError'));
+      engine.setPitchSemitones(5);
 
-    it('seeks within a render by requesting one from the target', fakeAsync(() => {
-      backend.set({ kind: 'ready' });
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS);
+      await buildStage(context).ready;
+      await Promise.resolve();
 
-      engine.seek(60);
+      expect(engine.canShiftPitch()).toBeFalse();
+      expect(engine.pitchSemitones()).toBe(0);
+      engine.setPitchSemitones(3);
+      engine.setParams({ tempoPercent: 100, preservePitch: true, pitchSemitones: 12 });
+      expect(engine.pitchSemitones()).toBe(0);
+    });
 
-      expect(srcUrl().searchParams.get('startSeconds')).toBe('60');
-      expect(engine.sourceTime()).toBe(60);
-    }));
+    it('turns pitch shifting off where Web Audio cannot start', () => {
+      spyOn(TestBed.inject(AudioAnalysisService), 'attach').and.returnValue(false);
+      spyOn(audio, 'play').and.resolveTo();
 
-    it('returns to the track file at the same position when the shift is removed', fakeAsync(() => {
-      backend.set({ kind: 'ready' });
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS);
-      audio.currentTime = 10;
+      engine.play();
 
-      shiftPitch(0);
-
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
-      expect(engine.serverPitchState()).toBe('off');
-      audio.metadata(100);
-      expect(audio.currentTime).toBe(10);
-    }));
-
-    it('falls back to the track file and marks the API unavailable when the render fails', fakeAsync(() => {
-      backend.set({ kind: 'ready' });
-      shiftPitch(5);
-      tick(SERVER_PITCH_SETTLE_MS);
-
-      audio.dispatchEvent(new Event('error'));
-      TestBed.flushEffects();
-
-      expect(reportFailure).toHaveBeenCalled();
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
-      expect(engine.hasPlaybackError()).toBeFalse();
-      expect(engine.serverPitchState()).toBe('unavailable');
-    }));
+      expect(engine.canShiftPitch()).toBeFalse();
+    });
   });
 });

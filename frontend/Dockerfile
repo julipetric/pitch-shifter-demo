@@ -8,6 +8,9 @@ RUN npm ci
 
 COPY . .
 
+# The pitch shifter's AudioWorklet is bundled into a generated module that the app imports.
+RUN npm run build:worklets
+
 # Base URL the browser uses for API calls. Empty means same origin, which is what the nginx
 # stage below serves. Set it (e.g. https://api.example.com) when the API lives elsewhere.
 ARG AUDIO_API_BASE_URL=""

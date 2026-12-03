@@ -53,6 +53,10 @@ jobs:
 
       - run: npm ci
 
+      # The app imports the pitch shifter's AudioWorklet as a generated module.
+      - name: Build the audio worklets
+        run: npm run build:worklets
+
       - name: Production build
         run: npx ng build --configuration production
 

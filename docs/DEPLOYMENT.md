@@ -112,6 +112,7 @@ Build the bundle against the deployed API and publish the `browser` output folde
 ```bash
 cd frontend
 npm ci
+npm run build:worklets
 npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"
 npx @azure/static-web-apps-cli deploy dist/pitch-shifter-demo-frontend/browser --env production \
   --app-name <frontend-app> --resource-group <resource-group>
@@ -122,6 +123,7 @@ PowerShell:
 ```powershell
 cd frontend
 npm ci
+npm run build:worklets
 npx ng build --configuration production --define "AUDIO_API_BASE_URL='https://<backend-app>.azurewebsites.net'"
 npx @azure/static-web-apps-cli deploy dist/pitch-shifter-demo-frontend/browser --env production --app-name <frontend-app> --resource-group <resource-group>
 ```

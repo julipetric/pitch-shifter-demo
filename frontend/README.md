@@ -24,6 +24,13 @@ src/
 └── app/
     ├── app.component.*              page layout, transport, keyboard shortcuts; owns the <audio> element
     ├── audio-api.token.ts           AUDIO_API_BASE_URL injection token
+    ├── dsp/
+    │   ├── pitch-shifter.ts         real-time pitch shifter (aligned two-grain delay line), no Web Audio
+    │   ├── pitch-shifter.worklet.ts AudioWorklet processor around it
+    │   └── generated/               worklet bundle as a string, from scripts/build-worklets.mjs (gitignored)
+    ├── playback/
+    │   ├── playback-engine.service.ts   owns the <audio> element: tempo, tape mode, seeking, volume
+    │   └── pitch-shift-stage.ts         loads the worklet and hosts it in the analysis graph
     ├── music/
     │   ├── intervals.ts             interval names, semitone and tempo readouts, tape pitch
     │   └── presets.ts               presets and matching against the current parameters
@@ -91,6 +98,7 @@ A focused knob takes the arrow keys, Page Up/Down, Home and End, following the W
   overridden:
 
   ```bash
+  npm run build:worklets
   npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://api.example.com'"
   ```
 

@@ -85,7 +85,7 @@ export class AppComponent implements AfterViewInit {
   private readonly shortcutsDialog = viewChild.required(ShortcutsDialogComponent);
 
   protected readonly engine = inject(PlaybackEngine);
-  protected readonly backend = inject(BackendStatusService);
+  private readonly backend = inject(BackendStatusService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -129,13 +129,20 @@ export class AppComponent implements AfterViewInit {
    */
   readonly pitchDisplayValue = this.engine.effectiveSemitones;
   readonly pitchReadout = computed(() => formatSemitones(this.pitchDisplayValue()));
-  readonly pitchCaption = computed(() =>
-    this.engine.preservePitch() ? describePitchShift(this.engine.pitchSemitones()) : 'Follows tempo',
-  );
+  readonly pitchCaption = computed(() => {
+    if (!this.engine.preservePitch()) return 'Follows tempo';
+    if (!this.engine.canShiftPitch()) return 'Not supported here';
+    return describePitchShift(this.engine.pitchSemitones());
+  });
   readonly pitchValueText = computed(() => {
     const spoken = describePitchForScreenReader(this.pitchDisplayValue());
-    return this.engine.preservePitch() ? spoken : `${spoken}, follows tempo`;
+    if (!this.engine.preservePitch()) return `${spoken}, follows tempo`;
+    if (!this.engine.canShiftPitch()) return `${spoken}, unavailable in this browser`;
+    return spoken;
   });
+  /** Tooltip of the pitch control where the browser cannot shift pitch at constant tempo. */
+  readonly pitchUnavailableReason =
+    'Pitch shifting runs in an AudioWorklet, which this browser doesn’t offer. Tempo and tape mode still work.';
   /** The pitch control spans the whole spectral scale: an octave down is violet, an octave up gold. */
   readonly pitchAccent = computed(() => pitchColor(this.pitchDisplayValue()));
   readonly preserveHint = computed(() =>
@@ -246,7 +253,7 @@ export class AppComponent implements AfterViewInit {
         break;
       case '[':
       case ']':
-        if (!this.engine.preservePitch()) return;
+        if (!this.engine.preservePitch() || !this.engine.canShiftPitch()) return;
         this.onPitchInput(clamp(this.engine.pitchSemitones() + (event.key === '[' ? -1 : 1), this.pitchMin, this.pitchMax));
         break;
       case '-':

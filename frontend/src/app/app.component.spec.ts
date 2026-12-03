@@ -5,7 +5,8 @@ import { AppComponent } from './app.component';
 import { AUDIO_API_BASE_URL } from './audio-api.token';
 import { PRESETS } from './music/presets';
 import { PlaybackEngine } from './playback/playback-engine.service';
-import { BackendStatusService, MAX_PING_ATTEMPTS, retryDelayMs } from './services/backend-status.service';
+import { AudioAnalysisService } from './services/audio-analysis.service';
+import { MAX_PING_ATTEMPTS, retryDelayMs } from './services/backend-status.service';
 
 /** Minimal stand-in for the DOM event emitted by a range input. */
 function sliderEvent(value: number): Event {
@@ -250,32 +251,31 @@ describe('AppComponent', () => {
       expect(text()).toContain('Follows tempo');
     });
 
-    it('explains that the server renderer is waking up for a pitch shift at constant tempo', () => {
+    it('shifts the pitch of the track file in the browser, without the API', () => {
       component.onPitchInput(5);
       render();
 
-      expect(query('.lane-notice').textContent).toContain('Waking up the server renderer');
+      expect(engine.pitchSemitones()).toBe(5);
       expect(audioSrc().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      const apiCalls = fetchSpy.calls.allArgs().map(([url]) => String(url));
+      expect(apiCalls).toEqual(['https://api.example.com/health']);
     });
 
-    it('explains a resting server renderer and checks again on request', () => {
-      const backend = TestBed.inject(BackendStatusService);
-      backend.reportFailure();
-      component.onPitchInput(5);
+    it('disables the pitch control and explains why where the browser cannot shift pitch', () => {
+      spyOn(TestBed.inject(AudioAnalysisService), 'attach').and.returnValue(false);
+      spyOn(audio(), 'play').and.resolveTo();
+      component.togglePlay();
       render();
 
-      const notice = query('.lane-notice');
-      expect(notice.textContent).toContain('The server renderer is resting');
-      const retry = spyOn(backend, 'retry');
-      (notice.querySelector('button') as HTMLButtonElement).click();
-      expect(retry).toHaveBeenCalled();
-    });
+      const pitchKnob = query('app-knob[label="Pitch"]');
+      expect(engine.canShiftPitch()).toBeFalse();
+      expect(pitchKnob.classList).toContain('is-disabled');
+      expect(pitchKnob.textContent).toContain('Not supported here');
+      expect(pitchKnob.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('unavailable in this browser');
 
-    it('leaves tape mode and tempo-only presets without any notice', () => {
-      component.applyPreset(preset('slow-motion'));
-      render();
-
-      expect(query('.lane-notice')).toBeNull();
+      expect(press(']').defaultPrevented).toBeFalse();
+      component.applyPreset(preset('chipmunk'));
+      expect(engine.pitchSemitones()).toBe(0);
     });
   });
 

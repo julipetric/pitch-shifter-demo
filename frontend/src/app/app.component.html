@@ -89,20 +89,6 @@
                 <div class="lane-placeholder">Loading processed waveform…</div>
               }
             }
-            @switch (engine.serverPitchState()) {
-              @case ('waiting') {
-                <p class="lane-notice" role="status">
-                  <span class="lane-notice-spinner" aria-hidden="true"></span>
-                  <span>Waking up the server renderer for this pitch shift — free hosting, about 20 s. Until then you hear the tempo change only.</span>
-                </p>
-              }
-              @case ('unavailable') {
-                <div class="lane-notice" role="status">
-                  <p>The server renderer is resting, so a pitch shift at the original tempo can’t play right now. Tempo and tape mode still work.</p>
-                  <button type="button" class="ghost-button" (click)="backend.retry()">Try again</button>
-                </div>
-              }
-            }
           </div>
         </div>
 
@@ -204,7 +190,9 @@
           [caption]="pitchCaption()"
           [valueText]="pitchValueText()"
           [accent]="pitchAccent()"
-          [disabled]="!engine.preservePitch()"
+          [disabled]="!engine.preservePitch() || !engine.canShiftPitch()"
+          [matTooltip]="pitchUnavailableReason"
+          [matTooltipDisabled]="engine.canShiftPitch()"
           (valueChange)="onPitchInput($event)"
         />
       </div>

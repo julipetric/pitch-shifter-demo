@@ -3,10 +3,17 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "build:worklets": "node scripts/build-worklets.mjs",
+    "watch:worklets": "node scripts/build-worklets.mjs --watch",
+    "prestart": "npm run build:worklets",
     "start": "ng serve",
+    "prebuild": "npm run build:worklets",
     "build": "ng build",
+    "prewatch": "npm run build:worklets",
     "watch": "ng build --watch --configuration development",
+    "pretest": "npm run build:worklets",
     "test": "ng test",
+    "pretest:ci": "npm run build:worklets",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadlessNoSandbox --reporters=dots"
   },
   "private": true,

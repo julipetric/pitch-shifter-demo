@@ -237,37 +237,6 @@
   );
 }
 
-// A note under the processed lane about the server renderer: an inline spinner while it wakes,
-// or a short explanation and a retry while it rests.
-.lane-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  color: var(--c-text-dim);
-  font-size: var(--fs-sm);
-
-  p {
-    flex: 1 1 32ch;
-  }
-}
-
-.lane-notice-spinner {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--c-line-strong);
-  border-top-color: var(--c-text-dim);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lane-notice-spinner {
-    animation: none;
-  }
-}
-
 // ---- Transport -------------------------------------------------------------------------
 
 .transport {

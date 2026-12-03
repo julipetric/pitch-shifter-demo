@@ -30,6 +30,7 @@ From the **repository root**:
 ```bash
 cd frontend
 npm ci
+npm run build:worklets
 npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"
 ```
 
@@ -85,7 +86,7 @@ When connecting a **build from this repo**, use:
 | **Build output**     | `frontend/dist/pitch-shifter-demo-frontend/browser`                   |
 
 - **Api location:** leave empty; the API is a separate App Service.  
-- **Build command:** `npm ci && npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"` inside `frontend`.
+- **Build command:** `npm ci && npm run build:worklets && npx ng build --configuration production --define AUDIO_API_BASE_URL="'https://<backend-app>.azurewebsites.net'"` inside `frontend`.
 
 If you deploy **manually** (e.g. with [SWA CLI](https://azurestaticwebapps.dev/docs/cli/)), build locally as above, then deploy the contents of `frontend/dist/pitch-shifter-demo-frontend/browser` as the app:
 
@@ -142,7 +143,7 @@ For client-side routing, configure the server to serve `index.html` for non-file
 | Item                | Value                                                                 |
 |---------------------|-----------------------------------------------------------------------|
 | **Project path**    | `frontend` (from repo root)                                           |
-| **Build command**   | `npx ng build --configuration production --define AUDIO_API_BASE_URL="'<api-url>'"` (inside `frontend`) |
+| **Build command**   | `npm run build:worklets && npx ng build --configuration production --define AUDIO_API_BASE_URL="'<api-url>'"` (inside `frontend`) |
 | **Build output**    | `frontend/dist/pitch-shifter-demo-frontend/browser`                   |
 | **Site root**       | Contents of the `browser` folder (index.html at root)                 |
 | **Deployment source** | Azure Static Web Apps (GitHub/CLI/manual) or App Service (zip/CLI/extension) |
