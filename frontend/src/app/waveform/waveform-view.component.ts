@@ -8,7 +8,6 @@ import {
   ElementRef,
   inject,
   input,
-  NgZone,
   output,
   untracked,
   viewChild,
@@ -77,7 +76,6 @@ export class WaveformViewComponent {
   readonly seek = output<number>();
 
   private readonly tracks = inject(TrackAnalysisService);
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   private readonly formatTime = new FormatTimePipe();
 
@@ -139,11 +137,9 @@ export class WaveformViewComponent {
     });
     afterNextRender(() => {
       this.viewReady = true;
-      this.zone.runOutsideAngular(() => {
-        this.ctx = this.canvas().nativeElement.getContext('2d');
-        this.listenToPointer();
-        this.observeSize();
-      });
+      this.ctx = this.canvas().nativeElement.getContext('2d');
+      this.listenToPointer();
+      this.observeSize();
     });
     this.destroyRef.onDestroy(() => {
       cancelAnimationFrame(this.paintFrame);
@@ -164,11 +160,9 @@ export class WaveformViewComponent {
 
   private schedulePaint(): void {
     if (this.paintFrame !== 0) return;
-    this.zone.runOutsideAngular(() => {
-      this.paintFrame = requestAnimationFrame(() => {
-        this.paintFrame = 0;
-        this.paint();
-      });
+    this.paintFrame = requestAnimationFrame(() => {
+      this.paintFrame = 0;
+      this.paint();
     });
   }
 
@@ -299,9 +293,9 @@ export class WaveformViewComponent {
   }
 
   /**
-   * Pointer moves arrive several times a frame. They place the hover line and time directly,
-   * outside the Angular zone, so hovering never runs change detection; clicks go through the
-   * template, inside the zone, so the parent's `seek` handler runs change detection as usual.
+   * Pointer moves arrive several times a frame. They are plain listeners that place the hover
+   * line and time directly, so hovering never runs change detection; clicks go through the
+   * template, so the parent's `seek` handler runs change detection as usual.
    */
   private listenToPointer(): void {
     const lane = this.lane().nativeElement;

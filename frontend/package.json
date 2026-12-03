@@ -31,8 +31,7 @@
     "@fontsource-variable/oxanium": "^5.2.5",
     "@fontsource/barlow": "^5.2.5",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0",
-    "zone.js": "~0.15.1"
+    "tslib": "^2.3.0"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^22.3.0",
@@ -46,6 +45,7 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "zone.js": "~0.15.1"
   }
 }

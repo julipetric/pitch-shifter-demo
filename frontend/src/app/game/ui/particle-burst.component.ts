@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, NgZone, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, viewChild } from '@angular/core';
 import { spectralColor } from '../../visual/spectral-palette';
 
 /** Particles alive at once; a burst beyond this reuses the oldest slots. */
@@ -17,8 +17,8 @@ const RING_SECONDS = 0.55;
  * A canvas overlay that bursts spectral confetti from a point, for celebrations.
  *
  * Particles live in preallocated typed arrays and the frame loop is one bound function, so a
- * running burst allocates nothing per frame. Frames run outside the Angular zone and stop as
- * soon as the last particle fades. With reduced motion requested, bursts do not play at all.
+ * running burst allocates nothing per frame. Frames stop as soon as the last particle fades.
+ * With reduced motion requested, bursts do not play at all.
  */
 @Component({
   selector: 'app-particle-burst',
@@ -43,7 +43,6 @@ const RING_SECONDS = 0.55;
 })
 export class ParticleBurstComponent {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private readonly zone = inject(NgZone);
 
   private readonly x = new Float32Array(CAPACITY);
   private readonly y = new Float32Array(CAPACITY);
@@ -71,7 +70,7 @@ export class ParticleBurstComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    afterNextRender(() => this.zone.runOutsideAngular(() => this.setUp(destroyRef)));
+    afterNextRender(() => this.setUp(destroyRef));
     destroyRef.onDestroy(() => {
       cancelAnimationFrame(this.frameId);
       this.frameId = 0;
@@ -110,7 +109,7 @@ export class ParticleBurstComponent {
     this.ringY = cy;
     this.ringAge = 0;
     this.ringColour = ringColour;
-    this.zone.runOutsideAngular(() => this.wake());
+    this.wake();
   }
 
   private setUp(destroyRef: DestroyRef): void {

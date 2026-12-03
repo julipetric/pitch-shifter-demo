@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, effect, ElementRef, inject, input, NgZone } from '@angular/core';
+import { DestroyRef, Directive, effect, ElementRef, inject, input } from '@angular/core';
 import { AudioAnalysisService } from '../../services/audio-analysis.service';
 import { frequencyToSpectralPosition, spectralColor } from '../../visual/spectral-palette';
 
@@ -28,9 +28,8 @@ const MAX_STEP_S = 0.1;
  *   150 ms. Typical music sits between 0.4 and 0.9.
  *
  * When `appStageLight` turns false the level eases to 0 and the loop stops. With reduced
- * motion the light does not animate and the level stays at 0. Frames run outside the Angular
- * zone and write to the element directly, only when a value changes, so the light never
- * triggers change detection.
+ * motion the light does not animate and the level stays at 0. Frames write to the element
+ * directly, only when a value changes, so the light never triggers change detection.
  */
 @Directive({ selector: '[appStageLight]' })
 export class StageLightDirective {
@@ -39,7 +38,6 @@ export class StageLightDirective {
 
   private readonly analysis = inject(AudioAnalysisService);
   private readonly style = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.style;
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Smoothed position of the dominant frequency on the spectral scale. */
@@ -54,11 +52,11 @@ export class StageLightDirective {
 
   constructor() {
     this.write();
-    this.zone.runOutsideAngular(() => this.watchMotionPreference());
+    this.watchMotionPreference();
     // A change of the input wakes the loop, which reads it on every frame.
     effect(() => {
       this.appStageLight();
-      this.zone.runOutsideAngular(() => this.wake());
+      this.wake();
     });
     this.destroyRef.onDestroy(() => {
       cancelAnimationFrame(this.frameId);

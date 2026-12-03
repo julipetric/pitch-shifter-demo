@@ -1,6 +1,6 @@
 # Frontend (Angular)
 
-Angular 19 client for the pitch-shifter demo (**pitch-shifter-demo-frontend**), two views in one dark
+Angular 22 client for the pitch-shifter demo (**pitch-shifter-demo-frontend**), two views in one dark
 audio-console design:
 
 - **Player** (`/`): tempo and pitch knobs, presets, a live spectrum and the original and processed
@@ -17,6 +17,8 @@ The .NET API is optional: the app uses it only for the "Download HQ" render and 
 npm ci
 npm start            # http://localhost:4200
 ```
+
+Angular 22 needs Node.js 22.22.3 or later, or 24.15 or later.
 
 `npm start`, `build`, `watch` and `test` run `npm run build:worklets` first, which bundles the
 AudioWorklet into `src/app/dsp/generated/` (gitignored). Run it yourself before calling `ng` directly.
@@ -102,7 +104,7 @@ src/
 - **Angular Material** provides the pitch-mode slide toggle and the tooltips; `mat.theme` plus a few
   `--mat-sys-*` overrides map them onto the tokens.
 - **Motion** answers sound or input. The playhead, spectrum and stage light animate in
-  `requestAnimationFrame` loops outside Angular's zone and stop when playback stops;
+  `requestAnimationFrame` loops that skip change detection and stop when playback stops;
   `prefers-reduced-motion` turns off non-essential animation.
 
 ## Keyboard
@@ -173,3 +175,8 @@ the knob's pointer, wheel and keyboard handling, the spectral palette (including
 the interval and preset helpers, the analysis, spectrum and stage light, the waveform view and its
 frequency analysis against synthetic sine tones (it runs in a real browser), and the services behind
 the optional API.
+
+The application is zoneless and ships no zone.js. The specs run zoneless too (`src/zoneless-testing.spec.ts`
+provides the same change detection scheduler to every `TestBed`), but load zone.js and `zone.js/testing`
+through the test polyfills in `angular.json`, because `fakeAsync` and `tick` patch timers and promises
+through it.

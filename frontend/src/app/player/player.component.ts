@@ -7,7 +7,6 @@ import {
   effect,
   ElementRef,
   inject,
-  NgZone,
   signal,
   untracked,
   viewChild,
@@ -56,9 +55,8 @@ const INTERACTIVE_SELECTOR = `${TEXT_ENTRY_SELECTOR}, input, button, a[href], [r
  * the player route silences the track. The keyboard shortcuts listen on the document only
  * while the view exists, so they belong to the player route alone.
  *
- * The playheads move without change detection: while the track plays, a frame loop outside
- * the Angular zone writes the playback fraction to `--wf-progress` on the lanes, which both
- * waveforms inherit. While it is paused, an effect writes it whenever it changes.
+ * The playheads move without change detection: while the track plays, a frame loop writes the
+ * playback fraction to `--wf-progress` on the lanes, which both waveforms inherit. While it is paused, an effect writes it whenever it changes.
  */
 @Component({
   selector: 'app-player',
@@ -86,7 +84,6 @@ export class PlayerComponent implements AfterViewInit {
   private readonly shortcutsDialog = viewChild.required(ShortcutsDialogComponent);
 
   protected readonly engine = inject(PlaybackEngine);
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly track = this.engine.track;
@@ -287,17 +284,15 @@ export class PlayerComponent implements AfterViewInit {
 
   private startFrameLoop(): void {
     if (this.frameId !== 0) return;
-    this.zone.runOutsideAngular(() => {
-      const frame = () => {
-        if (!this.engine.isPlaying()) {
-          this.frameId = 0;
-          return;
-        }
-        this.paintProgress(this.seekPreview() === null ? this.engine.liveProgress() : this.restingProgress());
-        this.frameId = requestAnimationFrame(frame);
-      };
+    const frame = () => {
+      if (!this.engine.isPlaying()) {
+        this.frameId = 0;
+        return;
+      }
+      this.paintProgress(this.seekPreview() === null ? this.engine.liveProgress() : this.restingProgress());
       this.frameId = requestAnimationFrame(frame);
-    });
+    };
+    this.frameId = requestAnimationFrame(frame);
   }
 
   private stopFrameLoop(): void {

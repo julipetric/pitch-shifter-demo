@@ -1,11 +1,11 @@
-import { DestroyRef, Directive, effect, ElementRef, inject, input, NgZone, untracked } from '@angular/core';
+import { DestroyRef, Directive, effect, ElementRef, inject, input, untracked } from '@angular/core';
 
 const DURATION_MS = 700;
 
 /**
  * Shows a whole number that counts up (or down) to each new value with an ease-out, like a
- * score tally. Frames run outside the Angular zone and write the element's text directly, so
- * the count never triggers change detection. With reduced motion the value is shown at once.
+ * score tally. Frames write the element's text directly, so the count never triggers change
+ * detection. With reduced motion the value is shown at once.
  */
 @Directive({
   selector: '[appCountUp]',
@@ -14,7 +14,6 @@ export class CountUpDirective {
   readonly value = input.required<number>({ alias: 'appCountUp' });
 
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly zone = inject(NgZone);
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   private shown = Number.NaN;
@@ -41,7 +40,7 @@ export class CountUpDirective {
     this.from = this.shown;
     this.to = value;
     this.startedAt = null;
-    if (this.frameId === 0) this.zone.runOutsideAngular(() => (this.frameId = requestAnimationFrame(this.frame)));
+    if (this.frameId === 0) this.frameId = requestAnimationFrame(this.frame);
   }
 
   private readonly frame = (now: number): void => {

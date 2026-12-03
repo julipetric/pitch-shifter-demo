@@ -7,7 +7,6 @@ import {
   ElementRef,
   inject,
   input,
-  NgZone,
   viewChild,
 } from '@angular/core';
 import {
@@ -97,7 +96,7 @@ interface Bands {
  * logarithmically from 40 Hz to 1.28 kHz, each in the spectral colour of its band.
  *
  * Without an analyser, or once `active` turns false and the bars have settled, it shows low
- * bars in their colours and stops its frame loop. Frames run outside the Angular zone, so the
+ * bars in their colours and stops its frame loop. Frames draw straight to the canvas, so the
  * animation never triggers change detection. With reduced motion the levels stay live, since
  * they carry information, but the peak caps go and the redraw rate drops to about 15 fps.
  */
@@ -116,7 +115,6 @@ export class SpectrumAnalyzerComponent {
   protected readonly axisLabels = AXIS_LABELS;
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
   private ctx: CanvasRenderingContext2D | null = null;
@@ -137,9 +135,9 @@ export class SpectrumAnalyzerComponent {
     effect(() => {
       this.analyser();
       this.active();
-      this.zone.runOutsideAngular(() => this.wake());
+      this.wake();
     });
-    afterNextRender(() => this.zone.runOutsideAngular(() => this.setUp()));
+    afterNextRender(() => this.setUp());
     this.destroyRef.onDestroy(() => {
       cancelAnimationFrame(this.frameId);
       this.frameId = 0;
