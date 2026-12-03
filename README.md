@@ -4,7 +4,7 @@
 [![Live demo](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml/badge.svg)](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml)
 
 A real-time pitch and tempo shifter that runs entirely in the browser, with a colour-coded live
-spectrum, and **Pitch Match**, a small game built on top of it. Angular 19, Web Audio, Canvas.
+spectrum, and **Pitch Match**, a small game built on top of it. Angular 22, Web Audio, Canvas.
 
 **[Open the player](https://red-bay-079c0471e.4.azurestaticapps.net)** ·
 **[Play Pitch Match](https://red-bay-079c0471e.4.azurestaticapps.net/play)** ·
@@ -40,7 +40,7 @@ which is hosted on a free tier, so that one button can take about 20 seconds the
   quantum, Node 24); `process()` allocates nothing; sweeps and preset jumps are tested for clicks.
 - **Instant tempo.** Tempo is the media element's `playbackRate` with `preservesPitch`, and tape mode
   switches preservation off, so there is no request and no wait.
-- **Canvas at 60 fps, outside Angular's zone.** The spectrum, the waveform lanes, the stage glow and the
+- **Canvas at 60 fps, without change detection.** The spectrum, the waveform lanes, the stage glow and the
   confetti draw in `requestAnimationFrame` loops with pre-allocated buffers (no allocation per frame)
   that stop when nothing moves. The playhead is a CSS custom property read by a compositor-only
   `transform`.
@@ -58,9 +58,10 @@ which is hosted on a free tier, so that one button can take about 20 seconds the
   in its source phase, and replaying the target is illegal where the difficulty forbids it. Synthesised
   voices with glide and beating as the notes converge, a detent tick on the stepped knob, tiered chimes, a
   count-up score, canvas confetti, a best score per difficulty in `localStorage` and full keyboard play.
-- **Modern Angular.** Standalone components, signals, `OnPush`, `@defer` for the waveform lanes and a lazy
-  route for the game: the initial bundle is 489.1 kB (129.8 kB estimated transfer) and the game adds a
-  separate 56.1 kB chunk (14.6 kB) only when `/play` is opened. 502 specs.
+- **Modern Angular.** Zoneless change detection (no zone.js in the bundle), standalone components,
+  signals, `OnPush`, `@defer` for the waveform lanes and a lazy route for the game: the initial bundle is
+  483.4 kB (120.3 kB estimated transfer) and the game adds a separate 57.3 kB chunk (14.8 kB) only when
+  `/play` is opened. 502 specs.
 - **First paint.** An inline pre-boot screen (brand mark and a loading line) covers the dark gap before
   Angular boots, and `og:*` tags give shared links a preview.
 
@@ -107,7 +108,7 @@ cd pitch-shifter-demo
 docker compose up --build        # http://localhost:8080 (APP_PORT=9000 for another port)
 ```
 
-Frontend only (Node.js 20 or 22):
+Frontend only (Node.js 22.22.3 or later, or 24.15 or later):
 
 ```bash
 cd frontend
@@ -137,7 +138,7 @@ the game's rules, state machine and view, the knob, the palette and the shell. G
 
 ```
 .
-├── frontend/                          Angular 19 app
+├── frontend/                          Angular 22 app
 │   ├── public/                        track, favicon, og-image, staticwebapp.config.json
 │   ├── scripts/build-worklets.mjs     bundles the AudioWorklet into a string module
 │   └── src/app/

@@ -15,6 +15,8 @@ milestone and dated from the git history.
 - `music/notes.ts`: MIDI and frequency conversion and note names with sharps ("C#4"), and a short detent tick in `GameAudio` as the stepped knob settles on each note.
 
 ### Changed
+- Angular 19 to 22, one major at a time with `ng update` (core, CLI, Material and CDK 22.3; TypeScript 6.0; `istanbul-lib-instrument` for Karma coverage). The Karma and Jasmine runner and the `application` builder stay. Angular 22 needs Node 22.22.3 or later, or 24.15 or later, so CI tests Node 22 and 24 instead of 20 and 22. The analyser buffers are typed `Float32Array<ArrayBuffer>` and `Uint8Array<ArrayBuffer>` for TypeScript 5.9 and later; the specs use `TestBed.tick()` instead of the deprecated `TestBed.flushEffects()`.
+- Zoneless change detection: `provideZonelessChangeDetection()` replaces zone.js, which leaves the production bundle (the initial bundle goes from 489.1 kB to 483.4 kB raw, 129.8 kB to 120.3 kB estimated transfer, although the framework itself grew). The specs run zoneless and load zone.js only for `fakeAsync`, so `zone.js` moves to `devDependencies`. The `NgZone.runOutsideAngular` wrappers around the animation loops are gone: the loops write straight to the canvas or the DOM and never set a signal, so they trigger no change detection.
 - `PitchMatchSession` takes a difficulty (Medium by default), snaps the knob to whole semitones on the notes, goes back to the title from the summary, and refuses to replay the target where the difficulty forbids it.
 - `createRounds` and `judgeRound` take the difficulty; a result records the difficulty it was played on. `midiToHz` moved from `game/pitch-match.ts` to `music/notes.ts`.
 - The title screen's copy no longer promises scoring to the cent, which only Hard does; `docs/images/pitch-match.png` shows an Easy round.
@@ -91,7 +93,7 @@ milestone and dated from the git history.
 - `docker-compose.yml`, `backend/Dockerfile` and `frontend/Dockerfile`: `docker compose up --build` serves the app on one port, with nginx proxying `/api`, `/health`, `/diagnostics` and `/swagger` to the backend.
 - xUnit test project `backend/pitch-shifter-demo-backend.Tests` and `backend/PitchShifterDemo.sln`, covering parameter validation, sample resolution, the fallback tone, metadata, start offsets and the HTTP endpoints.
 - Angular specs for the time pipe, `AudioApiService`, `AudioFacadeService`, `WaveformFrequencyService` and `AppComponent`, with a Karma configuration (`CHROME_BIN`, `ChromeHeadlessNoSandbox`) and an `npm run test:ci` script.
-- GitHub Actions workflow (`.github/workflows/ci.yml`): backend build and tests, frontend build and tests on Node 20 and 22, and a Docker Compose smoke test that requests a processed MP3 stream.
+- GitHub Actions workflow (`.github/workflows/ci.yml`): backend build and tests, frontend build and tests on Node 22 and 24, and a Docker Compose smoke test that requests a processed MP3 stream.
 - `Cors:AllowedOrigins` and `HttpsRedirection:Enabled` configuration keys for the backend.
 - `AUDIO_API_BASE_URL` build-time constant for production frontend builds (`ng build --define`).
 - `docs/DEPLOYMENT.md` (Docker and Azure deployment, replacing the personal notes that lived in `scripts/`), screenshots in `docs/images/`, an MIT `LICENSE`, and a rewritten README.

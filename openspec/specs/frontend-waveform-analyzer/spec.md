@@ -102,7 +102,7 @@ While audio plays, the stage SHALL be lit from behind by a glow whose colour fol
 
 ### Alignment
 - Both views span their whole track across the same width, so a horizontal position is the same musical moment in both, whatever the tempo.
-- The playhead position reaches each view as the CSS custom property `--wf-progress` (0–1), written per animation frame outside the Angular zone and mapped to a compositor-only transform.
+- The playhead position reaches each view as the CSS custom property `--wf-progress` (0–1), written per animation frame, without change detection, and mapped to a compositor-only transform.
 
 ### Bar heights
 - Each view scales its bars so its loudest bar fills the lane height. The scale comes from the peaks drawn at the first render, so bar heights stay put while the frequency analysis colours the bars.
@@ -111,4 +111,4 @@ While audio plays, the stage SHALL be lit from behind by a glow whose colour fol
 - Frequency coloring SHOULD be computed in chunks with periodic yields, and the canvas SHOULD re-render per chunk to avoid the “all at once” feeling.
 - In-flight frequency computations SHOULD be cancelable when the stream URL changes.
 - The processed waveform MAY defer coloring briefly so the base waveform renders quickly, then color in asynchronously.
-- Live visualisations (spectrum, stage light) run their animation loops outside the Angular zone and stop once playback stops and their values settle.
+- Live visualisations (spectrum, stage light) run their animation loops without change detection and stop once playback stops and their values settle.

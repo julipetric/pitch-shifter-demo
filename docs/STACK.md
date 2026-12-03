@@ -17,7 +17,7 @@
 - **HTMLMediaElement**: tempo through `playbackRate` and `preservesPitch`, and tape mode by switching preservation off.
 - **esbuild** (already shipped with the Angular CLI): `scripts/build-worklets.mjs` type-checks the worklet entry with `tsconfig.worklet.json` and bundles it into a string module, which the app loads through a Blob URL.
 - **Canvas 2D**: waveform, spectrum and confetti rendering.
-- **Performance patterns**: `ChangeDetectionStrategy.OnPush` and signals, `@defer` for the waveform lanes, a lazy route for the game, `requestAnimationFrame` loops outside Angular's zone with pre-allocated buffers, and CSS custom properties driving compositor-only transforms for the playhead.
+- **Performance patterns**: zoneless change detection (no zone.js in the bundle), `ChangeDetectionStrategy.OnPush` and signals, `@defer` for the waveform lanes, a lazy route for the game, `requestAnimationFrame` loops that write straight to the canvas or the DOM with pre-allocated buffers, and CSS custom properties driving compositor-only transforms for the playhead.
 - **RxJS**: used where streams of time fit, such as the backoff of the server health check.
 
 ### Backend (.NET), optional
@@ -55,6 +55,6 @@ The API renders a high-quality SoundTouch version of the track for the "Download
 - **Pitch/tempo control**: the media element's `playbackRate` for tempo and the from-scratch `PitchShifter` in an `AudioWorklet` for pitch, with no request per change; SoundTouch.Net behind `IAudioProcessor` for the optional HQ render.
 - **Waveform analyzer**: `decodeAudioData` + a chunked FFT for dominant-frequency colouring, drawn on a Canvas in Angular; a live spectrum of the playing audio.
 - **Game**: pure rules, a signal state machine, synthesised voices and canvas feedback, in a lazy route.
-- **Performance**: OnPush, signals, animation outside the Angular zone, zero per-frame allocation in the render loops and the DSP core.
+- **Performance**: Zoneless change detection, OnPush, signals, animation loops that never trigger change detection, zero per-frame allocation in the render loops and the DSP core.
 - **SOLID/DIP**: `IAudioProcessor` and `IAudioStreamService` interfaces on the server; the DSP core has no Web Audio dependency, so tests drive it directly.
 - **Networking**: the API's chunked HTTP streaming of MP3 for the HQ render; real-time transports such as UDP/RTP are outside the scope of this demo.

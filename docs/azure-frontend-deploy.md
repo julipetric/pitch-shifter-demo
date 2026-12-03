@@ -7,7 +7,7 @@ This guide walks you through building the **pitch-shifter-demo-frontend** Angula
 ## Prerequisites
 
 - **Node.js and npm**  
-  - Use a current LTS version (e.g. Node 20.x or 22.x).  
+  - Use a current LTS version (Node 22.22.3 or later, or 24.15 or later, which Angular 22 requires).  
   - Check: `node -v` and `npm -v`.
 
 - **Azure account**  

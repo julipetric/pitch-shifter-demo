@@ -76,7 +76,7 @@ Neither knob makes a request. The tempo reaches the element as a playback rate, 
 
 ## Non-functional considerations
 - **Latency**: control changes reach the sound within a render quantum (about 2.7 ms at 48 kHz); the worklet is measured at about 130 times faster than real time for stereo.
-- **Performance**: animation loops outside Angular's zone that stop when nothing moves; `OnPush` components with signals; a lazy game route; peaks and colour lookup tables precomputed for the canvases.
+- **Performance**: zoneless change detection with `OnPush` components and signals; animation loops that write to the canvas or the DOM without change detection and stop when nothing moves; a lazy game route; peaks and colour lookup tables precomputed for the canvases.
 - **Reliability**: the app does not depend on the API to play, shift or play the game. Without `AudioWorklet` the pitch knob is disabled and tempo and tape mode still work. If the source cannot be opened for processing, the API streams the original file, and if no usable sample exists it serves a generated tone.
 - **Scalability**: a stateless API with no in-memory session state.
 

@@ -9,7 +9,7 @@ to install the required tools and verify they are available on your machine.
 - **Used for:** cloning the repository and managing source control.
 - **Verify:** `git --version`
 
-### 2) Node.js (LTS) with npm
+### 2) Node.js (22.22.3 or later, or 24.15 or later) with npm
 - **Used for:** frontend tooling and package installation.
 - **Verify:** `node --version` and `npm --version`
 
