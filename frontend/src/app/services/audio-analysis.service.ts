@@ -35,13 +35,16 @@ export interface AudioStage {
 /** Builds an {@link AudioStage} in the audio context of the analysis. */
 export type AudioStageFactory = (context: BaseAudioContext) => AudioStage;
 
-/** The analyser node with the buffers and tables its readers reuse on every frame. */
+/**
+ * The analyser node with the buffers and tables its readers reuse on every frame. The buffers
+ * are ArrayBuffer-backed, as the analyser's read methods require.
+ */
 interface Analysis {
   readonly node: AnalyserNode;
-  readonly waveform: Float32Array;
-  readonly spectrumDb: Float32Array;
+  readonly waveform: Float32Array<ArrayBuffer>;
+  readonly spectrumDb: Float32Array<ArrayBuffer>;
   /** A-weighting of each bin, in dB. */
-  readonly weightDb: Float32Array;
+  readonly weightDb: Float32Array<ArrayBuffer>;
   readonly binHz: number;
   /** First and last bins inside the spectral scale; each has a neighbour on both sides. */
   readonly firstBin: number;
@@ -126,7 +129,7 @@ export class AudioAnalysisService implements OnDestroy {
    * Copies the current byte spectrum into `target`: one value per FFT bin, 0 to 255 across the
    * analyser's decibel range. Without an analyser it fills `target` with zeros and returns false.
    */
-  readFrequencies(target: Uint8Array): boolean {
+  readFrequencies(target: Uint8Array<ArrayBuffer>): boolean {
     const analysis = this.analysis;
     if (!analysis) {
       target.fill(0);

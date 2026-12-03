@@ -84,7 +84,7 @@ describe('WaveformViewComponent', () => {
   };
 
   /** Shows the track as decoded and lets the canvas size itself and paint. */
-  const showTrack = async (peaks?: Float32Array) => {
+  const showTrack = async (peaks?: Float32Array<ArrayBuffer>) => {
     tracks.finish(peaks);
     renderView();
     await frames();

@@ -92,7 +92,7 @@ describe('PlaybackEngine', () => {
     engine = TestBed.inject(PlaybackEngine);
     audio = controllableAudio();
     engine.attach(audio);
-    TestBed.flushEffects();
+    TestBed.tick();
   });
 
   describe('attaching', () => {

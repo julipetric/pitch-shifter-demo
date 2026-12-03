@@ -32,7 +32,6 @@ describe('PlayerComponent', () => {
   /** The last source given to the audio element, resolved against the page. */
   const audioSrc = () => new URL(srcSetter.calls.mostRecent().args[0] as string, document.baseURI);
   const render = () => {
-    TestBed.flushEffects();
     fixture.detectChanges();
   };
 

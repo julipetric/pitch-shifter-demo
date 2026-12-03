@@ -1,5 +1,4 @@
-import { DOCUMENT } from '@angular/common';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, DOCUMENT } from '@angular/core';
 import { AUDIO_API_BASE_URL } from '../audio-api.token';
 
 export type AudioProcessingParams = {

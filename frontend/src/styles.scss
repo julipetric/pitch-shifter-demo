@@ -368,9 +368,9 @@ kbd {
 }
 
 .mat-mdc-tooltip {
-  --mdc-plain-tooltip-supporting-text-size: var(--fs-sm);
-  --mdc-plain-tooltip-supporting-text-font: var(--font-text);
-  --mdc-plain-tooltip-container-shape: var(--radius-s);
+  --mat-tooltip-supporting-text-size: var(--fs-sm);
+  --mat-tooltip-supporting-text-font: var(--font-text);
+  --mat-tooltip-container-shape: var(--radius-s);
 }
 
 // Hides content visually while keeping it available to assistive technology.
