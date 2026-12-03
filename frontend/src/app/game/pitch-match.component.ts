@@ -56,6 +56,10 @@ const INTERACTIVE_SELECTOR = 'button, a[href], [role="slider"]';
  * ({@link GameAudio}), the timing of each round, the keyboard and the feedback. Sound starts
  * from the Start click, the user gesture browsers require, in the app's shared audio context.
  *
+ * The knob takes focus when tuning begins, so the arrow keys work at once. Its focus ring shows
+ * while the last input was a key, and stays hidden after a pointer press, where a ring around a
+ * control the player did not ask to focus only distracts.
+ *
  * Keys: T plays the target while held, the arrow keys tune by 5 cents (Page Up and Page Down
  * by a semitone) and Enter locks the note in, then moves on.
  */
@@ -68,6 +72,8 @@ const INTERACTIVE_SELECTOR = 'button, a[href], [role="slider"]';
   host: {
     '[attr.data-phase]': 'phase()',
     '[style.--note]': 'noteColor()',
+    '[style.--knob-focus-opacity]': 'keyboardActive() ? null : 0',
+    '(document:pointerdown)': 'keyboardActive.set(false)',
     '(document:keydown)': 'onKeydown($event)',
     '(document:keyup)': 'onKeyup($event)',
   },
@@ -94,6 +100,8 @@ export class PitchMatchComponent {
   private readonly newBest = signal(false);
   private readonly announcementText = signal('');
   private readonly targetSounding = signal(false);
+  /** True from a key press until the next pointer press: whether the focus ring should show. */
+  readonly keyboardActive = signal(false);
   private readonly soundAvailable = signal(true);
 
   readonly best = this.bestScore.asReadonly();
@@ -224,6 +232,7 @@ export class PitchMatchComponent {
   }
 
   onKeydown(event: KeyboardEvent): void {
+    this.keyboardActive.set(true);
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(TEXT_ENTRY_SELECTOR)) return;

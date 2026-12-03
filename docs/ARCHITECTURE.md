@@ -1,78 +1,86 @@
 # Architecture for Pitch-Shifter Demo
 
-This architecture follows the stack defined in `docs/STACK.md` and focuses on a backend-centric audio processing flow with an Angular client for controls and visualization.
+Everything audible happens in the browser: the player plays a static recording, changes its tempo with the media element and its pitch with an `AudioWorklet` written for this project, and the Pitch Match game synthesises its own notes. The .NET API is an optional extra that renders a high-quality SoundTouch version of the track for download. This document follows the stack in [STACK.md](STACK.md).
 
 ## System context
 ```mermaid
 flowchart LR
   User[User]
-  Browser[AngularApp]
+  subgraph Browser
+    App[AngularApp]
+    Worklet[PitchShifterWorklet]
+    WebAudio[WebAudioGraph]
+  end
+  Track[(StaticTrackFile)]
   Api[DotNetApi]
-  AudioProc[AudioProcessing]
-  AudioFiles[AudioFileStore]
+  SoundTouch[SoundTouchRender]
 
-  User --> Browser
-  Browser --> Api
-  Api --> AudioProc
-  AudioProc --> AudioFiles
+  User --> App
+  App --> Track
+  App --> WebAudio
+  WebAudio --> Worklet
+  App -. "Download HQ, health check" .-> Api
+  Api --> SoundTouch
 ```
 
 ## Core components
 ### Frontend (Angular)
-- **Player UI** (`AppComponent`): owns the `<audio>` element and the playback state; lays out the stage (track, live spectrum, waveforms, transport) and the deck (tempo and pitch knobs, preserve-pitch toggle, presets), side by side on wide screens; handles keyboard shortcuts, with a reference card in `ShortcutsDialogComponent`, and connection/buffering states. Tempo and seek changes are debounced (300 ms) before the stream is reloaded; pitch releases and presets apply at once.
-- **Controls** (`KnobComponent`, `music/presets.ts`, `music/intervals.ts`): rotary controls following the WAI-ARIA slider pattern, presets that set all parameters at once, and musical readouts (interval names, speed multipliers).
-- **Waveform UI** (`WaveformViewComponent`): two instances, original and processed, each showing its whole track. WaveSurfer.js loads and decodes the stream (Web Audio `decodeAudioData`) and draws bars on a canvas; `WaveformFrequencyService` computes a dominant frequency per time segment with an FFT (`OfflineAudioContext` + `AnalyserNode`) and the bars take its colour on the spectral scale (`visual/spectral-palette.ts`). The playhead arrives as the `--wf-progress` CSS custom property, written per frame outside Angular's zone.
-- **Live analysis** (`AudioAnalysisService`, `SpectrumAnalyzerComponent`, `StageLightDirective`): on the first Play the `<audio>` element is routed through an `AnalyserNode`; the spectrum draws 48 log-spaced bands and the stage light tints a glow behind the stage with the dominant frequency.
-- **Audio API wiring** (`AudioApiService`, `AudioFacadeService`): the service builds `/api/audio/stream` URLs with processing params and fetches `/api/audio/metadata`; the facade holds the current parameters and exposes the metadata as an observable.
-- **API base URL**: a build-time constant, empty by default so calls go to the origin that served the page.
+- **Shell** (`AppComponent`): the top bar with the Player / Pitch Match switch, the routed view and the footer. The shortcuts button, the HQ renderer status, the recording credit and the API link belong to the player and show on its route only. Routes (`app.routes.ts`): `''` is the player, part of the initial bundle; `play` loads the game on demand in its own chunk.
+- **Playback engine** (`PlaybackEngine`, `playback/`): a root service that owns the player's `<audio>` element once the view attaches it. Tempo is `playbackRate` with `preservesPitch`; tape mode switches preservation off so the rate also moves the pitch. State (playing, buffering, position, volume, parameters) lives in signals. `timeline.ts` converts between the source timeline (the recording) and the playback timeline (what the listener hears). Leaving the player detaches the element and stops playback; coming back attaches a new one at the kept position and parameters.
+- **Pitch shifter** (`dsp/`, `playback/pitch-shift-stage.ts`): `PitchShifter` is a plain TypeScript, allocation-free core: two Hann-windowed grains read a circular buffer at `2^(semitones/12)`, restart on correlation-aligned delays, interpolate with Catmull-Rom and smooth the parameter over 20 ms, with a click-free dry bypass at 0 semitones. `pitch-shifter.worklet.ts` wraps it as an `AudioWorkletProcessor`; `scripts/build-worklets.mjs` bundles it into a string module that the app loads through a Blob URL, so the worklet ships inside the hashed main bundle. `PitchShiftStage` hosts it between the element and the analyser, and the pitch knob is disabled where `AudioWorklet` is unavailable.
+- **Shared audio context** (`AudioContextService`): one lazily created `AudioContext`, created on the first Play or Start gesture and shared by the player and the game.
+- **Live analysis** (`AudioAnalysisService`, `SpectrumAnalyzerComponent`, `StageLightDirective`): the element feeds the pitch stage, then an `AnalyserNode`; the spectrum draws 48 log-spaced bands and the stage light tints a glow behind the stage with the dominant frequency. Both run in `requestAnimationFrame` loops outside Angular's zone with pre-allocated buffers.
+- **Waveform lanes** (`WaveformViewComponent`, `TrackAnalysisService`, `WaveformFrequencyService`): the track is fetched and decoded once at 8 kHz; the service reduces it to peaks and, in chunks that yield to the main thread, finds a dominant frequency per time segment with an FFT. Both lanes draw the same bars on a canvas; the processed lane shifts their colours by the pitch change. The playhead arrives as the `--wf-progress` CSS custom property, written per frame outside the zone.
+- **Controls** (`KnobComponent`, `music/presets.ts`, `music/intervals.ts`): rotary controls following the WAI-ARIA slider pattern, presets that set all parameters at once, and musical readouts (interval names, speed multipliers). Pitch and tempo changes apply as the knob moves.
+- **Pitch Match** (`game/`): `pitch-match.ts` holds the pure rules (seeded rounds, scoring to the cent), `PitchMatchSession` a signal state machine (intro, listening, tuning, result, summary) whose transitions apply only in their source phase, `GameAudio` the Web Audio voices (target and player notes, glide, beating, chimes), and `PitchMatchComponent` the timing, keyboard and feedback. The confetti is a canvas outside the zone; the best score is kept in `localStorage`.
+- **Optional server wiring** (`BackendStatusService`, `HqRenderService`, `AudioApiService`): a health check with capped backoff shows the API's state in the topbar without ever blocking the player; "Download HQ" fetches the render for the current parameters and saves it as an MP3. The API base URL is a build-time constant, empty by default so calls go to the origin that served the page.
+- **First paint**: `index.html` carries an inline pre-boot screen that Angular replaces on bootstrap, plus the `og:*` and Twitter card tags.
 
-### Backend (.NET)
-- **Minimal API endpoints** (`Program.cs`): `/api/audio/stream`, `/api/audio/metadata`, `/health`, `/diagnostics/audio`.
+### Backend (.NET), optional
+- **Minimal API endpoints** (`Program.cs`): `/api/audio/stream`, `/api/audio/metadata`, `/health`, `/diagnostics/audio`. The app itself uses `/health` and the stream endpoint for the HQ download.
 - **AudioProcessingParameters**: validates and normalises tempo, pitch and preserve-pitch query values.
 - **AudioStreamService**: resolves the sample file, serves it as-is for neutral parameters, delegates to the processor otherwise, and falls back to a generated tone when no usable sample exists.
 - **IAudioProcessor** / **SoundTouchAudioProcessor**: pitch/tempo processing with SoundTouch, encoded to MP3 with LAME and written to a pipe that backs the HTTP response.
 - **NAudio pipeline**: decodes source audio (NLayer's managed decoder for MP3, `WaveFileReader` for WAV).
-- **Metadata endpoint**: `/api/audio/metadata` returns source/processed duration.
 
-## Request and streaming flow
+## What happens when you press Play
 ```mermaid
 flowchart TD
-  Controls[PitchTempoControls]
-  ApiCall[ApiStreamRequest]
-  MetaCall[AudioMetadataRequest]
-  StreamCtl[MinimalApiEndpoints]
-  StreamSvc[AudioStreamService]
-  Decoder[NAudioDecode]
-  Processor[IAudioProcessor]
-  Chunker[ChunkedResponse]
-  Player[BrowserPlayback]
-  Analyzer[WebAudioAnalyser]
-  Waveform[CanvasWaveform]
+  Click[PlayClick]
+  Ctx[AudioContextService]
+  Engine[PlaybackEngine]
+  Element[AudioElement]
+  Shifter[PitchShifterWorklet]
+  Analyser[AnalyserNode]
+  Out[Speakers]
+  Visuals[CanvasVisuals]
+  Knobs[TempoAndPitchKnobs]
 
-  Controls --> ApiCall
-  ApiCall --> StreamCtl
-  MetaCall --> StreamCtl
-  StreamCtl --> StreamSvc
-  StreamSvc --> Decoder
-  Decoder --> Processor
-  Processor --> Chunker
-  Chunker --> Player
-  Chunker --> Analyzer
-  Analyzer --> Waveform
+  Click --> Ctx
+  Click --> Engine
+  Engine --> Element
+  Element --> Shifter
+  Shifter --> Analyser
+  Analyser --> Out
+  Analyser --> Visuals
+  Knobs -- "playbackRate" --> Element
+  Knobs -- "semitones AudioParam" --> Shifter
 ```
 
+Neither knob makes a request. The tempo reaches the element as a playback rate, and the pitch reaches the worklet as an `AudioParam`, so a change is heard while the knob moves.
+
 ## Responsibilities and boundaries
-- **Frontend**: user interaction, visualization, and lightweight audio analysis.
-- **Backend**: heavy audio processing and streaming, stateless per request. Processed streams use MP3 for size and do not support range requests; seeking a processed stream reloads it with `startSeconds`.
-- **Processing layer**: isolated behind `IAudioProcessor` so the SoundTouch-based implementation can be replaced (for example by a hand-written phase vocoder).
+- **Frontend**: everything the listener hears or sees: playback, tempo, pitch, analysis, visuals and the game.
+- **Backend**: an on-demand, high-quality render of the track, stateless per request. Processed streams use MP3 for size and do not support range requests.
+- **Processing layer**: the API's SoundTouch implementation sits behind `IAudioProcessor` so it can be replaced.
 
 ## Non-functional considerations
-- **Latency**: chunked streaming, small buffers, async I/O.
-- **Performance**: debounced control events (RxJS); animation loops outside Angular's zone that stop when playback stops; OnPush components with signal inputs.
-- **Scalability**: stateless API, no in-memory session state.
-- **Reliability**: if the source cannot be opened for processing, the original file is streamed; if no usable sample exists, a generated tone is served (configurable).
+- **Latency**: control changes reach the sound within a render quantum (about 2.7 ms at 48 kHz); the worklet is measured at about 130 times faster than real time for stereo.
+- **Performance**: animation loops outside Angular's zone that stop when nothing moves; `OnPush` components with signals; a lazy game route; peaks and colour lookup tables precomputed for the canvases.
+- **Reliability**: the app does not depend on the API to play, shift or play the game. Without `AudioWorklet` the pitch knob is disabled and tempo and tape mode still work. If the source cannot be opened for processing, the API streams the original file, and if no usable sample exists it serves a generated tone.
+- **Scalability**: a stateless API with no in-memory session state.
 
 ## Deployment layout
-- **Docker Compose**: nginx serves the Angular bundle and proxies `/api`, `/health`, `/diagnostics` and `/swagger` to the backend container, so the browser uses a single origin.
-- **Free-tier cloud**: frontend on Azure Static Web Apps (or Vercel/Netlify), backend on Azure App Service (or Render/Fly.io). The frontend is built with the backend's address and the backend lists the frontend origin under `Cors:AllowedOrigins`.
-- **Notes**: expect cold starts; keep sample files small for demo. See [DEPLOYMENT.md](DEPLOYMENT.md).
+- **Docker Compose**: nginx serves the Angular bundle, including the track, and proxies `/api`, `/health`, `/diagnostics` and `/swagger` to the backend container, so the browser uses a single origin.
+- **Free-tier cloud**: frontend on Azure Static Web Apps (or Vercel/Netlify), backend on Azure App Service (or Render/Fly.io). `frontend/public/staticwebapp.config.json` rewrites unknown paths to `index.html`, so a deep link such as `/play` reaches the app. The frontend is built with the backend's address and the backend lists the frontend origin under `Cors:AllowedOrigins`.
+- **Notes**: a free-tier API can take about 20 seconds to wake; only the HQ download waits for it. See [DEPLOYMENT.md](DEPLOYMENT.md).

@@ -88,6 +88,26 @@ describe('PlayerComponent', () => {
     expect(engine.isProcessingActive()).toBeFalse();
   });
 
+  it('invites the first play with a pulsing ring that goes away once the track has played', () => {
+    const button = query('.play-button');
+    expect(button.classList).toContain('is-inviting');
+
+    spyOn(audio(), 'play').and.resolveTo();
+    component.togglePlay();
+    render();
+    // Buffering shows its own arc on the button.
+    expect(button.classList).not.toContain('is-inviting');
+
+    audio().dispatchEvent(new Event('play'));
+    audio().dispatchEvent(new Event('playing'));
+    render();
+    expect(button.classList).not.toContain('is-inviting');
+
+    audio().dispatchEvent(new Event('pause'));
+    render();
+    expect(button.classList).not.toContain('is-inviting');
+  });
+
   it('plays the track file from its own origin, without the API', () => {
     expect(audioSrc().origin).toBe(window.location.origin);
     expect(audioSrc().pathname).toMatch(/\/audio\/maple-leaf-rag\.mp3$/);

@@ -5,6 +5,32 @@ All notable changes to this project are documented here.
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/). Entries are grouped by
 milestone and dated from the git history.
 
+## [2026-12-02] In-browser playback, real-time pitch, Pitch Match and presentation polish
+
+### Added
+- A client-side playback engine (`PlaybackEngine`): the player plays the track from a static file (`public/audio/maple-leaf-rag.mp3`) and applies tempo through `playbackRate` and `preservesPitch`, so tempo and tape mode change instantly and need no request.
+- A real-time pitch shifter written for this project (`src/app/dsp`): two Hann-windowed grains on a circular buffer with correlation-aligned restarts, Catmull-Rom interpolation, 20 ms parameter smoothing and a click-free bypass, wrapped in an `AudioWorklet` that `scripts/build-worklets.mjs` bundles into a string module (loaded through a Blob URL). The pitch knob is disabled where `AudioWorklet` is unavailable.
+- Pitch Match at `/play`: five rounds of tuning a knob to a synthesised target, scored to the cent, with a signal state machine, Web Audio voices, canvas confetti, a count-up score, a best score in `localStorage` and full keyboard play. The route is lazy and adds a separate chunk to the build.
+- `BackendStatusService` and the topbar status ("HQ renderer ready / waking up / resting"), and `HqRenderService` with a "Download HQ" button that saves the server's SoundTouch render.
+- `AudioContextService`: one `AudioContext` shared by the player and the game.
+- `frontend/public/staticwebapp.config.json`: Azure Static Web Apps rewrites unknown paths to `index.html`, so deep links such as `/play` open the app.
+- Link previews: `og:*` and `twitter:card` tags with a 1200 × 630 `og-image.png`, and an accurate page description.
+- An inline pre-boot screen in `index.html` (brand mark and a loading line) that Angular replaces on bootstrap.
+- A pulsing spectral ring on the Play button until the track has played once (a still ring under reduced motion), and a slightly larger Play button.
+- `docs/images/pitch-match.png`, a new `hero.png` and a new `demo.gif` (player, then a game round).
+
+### Changed
+- `AppComponent` is a shell (top bar with the Player / Pitch Match switch, router outlet, footer); the player is `PlayerComponent` at `/`. Both use `OnPush` and signals.
+- The recording credit, the API reference link and the HQ renderer status show on the player route only; the game uses neither a recording nor the server.
+- In Pitch Match the knob's focus ring shows only while the last input was a key (the knob exposes `--knob-focus-opacity`), and the score label sits next to its value.
+- The waveform lanes decode the track once (`TrackAnalysisService`) and the processed lane shows the same bars in the colours of the processed pitch.
+- The README is rewritten for a frontend and game reviewer: the live links and both screenshots first, what to try, what is technically interesting, and the browser-first architecture. `docs/ARCHITECTURE.md`, `docs/STACK.md` and `frontend/README.md` describe the in-browser engine, the game and the optional API.
+- The API is optional: the app works while it is asleep, and only "Download HQ" waits for it.
+
+### Removed
+- WaveSurfer.js, the server-streamed playback path (`ServerPitchRoute`, the stream reloads and their notices) and `AudioFacadeService`.
+- `docs/images/original-only.png` and `docs/images/tempo-115-pitch-minus-4.png`, which the README no longer shows.
+
 ## [2026-11-30] Live demo
 
 ### Added

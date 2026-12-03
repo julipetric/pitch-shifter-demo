@@ -47,19 +47,23 @@
           </svg>
           Shortcuts
         </button>
+        <app-backend-status />
       }
-      <app-backend-status />
     </div>
   </header>
 
   <router-outlet />
 
   <footer class="footer">
-    <p>
-      Recording: <cite>{{ track.title }}</cite> {{ track.attribution }}
-    </p>
+    @if (isPlayerRoute()) {
+      <p>
+        Recording: <cite>{{ track.title }}</cite> {{ track.attribution }}
+      </p>
+    }
     <nav class="footer-links" aria-label="Project links">
-      <a [href]="docsUrl" target="_blank" rel="noopener">API reference</a>
+      @if (isPlayerRoute()) {
+        <a [href]="docsUrl" target="_blank" rel="noopener">API reference</a>
+      }
       <a [href]="sourceCodeUrl" target="_blank" rel="noopener">Source code</a>
     </nav>
   </footer>

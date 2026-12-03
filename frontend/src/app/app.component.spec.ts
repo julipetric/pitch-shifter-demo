@@ -15,6 +15,8 @@ describe('AppComponent', () => {
   const host = () => fixture.nativeElement as HTMLElement;
   const query = <T extends Element = HTMLElement>(selector: string) => host().querySelector(selector) as T | null;
 
+  const footerLinks = () => Array.from(host().querySelectorAll('.footer-links a'), (link) => link.textContent?.trim());
+
   function setUp(apiBaseUrl = 'https://api.example.com'): void {
     TestBed.configureTestingModule({
       imports: [AppComponent],
@@ -49,6 +51,9 @@ describe('AppComponent', () => {
       expect(query('.section-link[aria-current="page"]')?.textContent).toContain('Player');
       expect(query('.game-link')?.getAttribute('href')).toBe('/play');
       expect(query('.shortcuts-button')).not.toBeNull();
+      expect(query('app-backend-status')).not.toBeNull();
+      expect(query('.footer cite')?.textContent).toContain('Maple Leaf Rag');
+      expect(footerLinks()).toEqual(['API reference', 'Source code']);
     });
 
     it('opens the game on /play, with a way back to the player', async () => {
@@ -59,6 +64,20 @@ describe('AppComponent', () => {
       expect(query('.game-link')?.getAttribute('aria-current')).toBe('page');
       expect(query('.section-link:not(.game-link)')?.getAttribute('href')).toBe('/');
       expect(query('.shortcuts-button')).toBeNull();
+    });
+
+    it('keeps the player-only details off the game: HQ renderer status, recording credit and API link', async () => {
+      await navigate('/play');
+
+      expect(query('app-backend-status')).toBeNull();
+      expect(query('.footer cite')).toBeNull();
+      expect(footerLinks()).toEqual(['Source code']);
+
+      await navigate('/');
+
+      expect(query('app-backend-status')).not.toBeNull();
+      expect(query('.footer cite')).not.toBeNull();
+      expect(footerLinks()).toEqual(['API reference', 'Source code']);
     });
 
     it('stops the track when the player is left, and returns to a paused player', async () => {

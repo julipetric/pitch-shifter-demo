@@ -69,6 +69,7 @@
           type="button"
           class="play-button"
           [class.is-busy]="engine.isBuffering() && !engine.hasPlaybackError()"
+          [class.is-inviting]="!engine.hasStarted() && !engine.isBuffering()"
           [attr.aria-label]="engine.isPlaying() ? 'Pause' : 'Play'"
           (click)="togglePlay()"
         >

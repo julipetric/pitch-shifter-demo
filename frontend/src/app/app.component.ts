@@ -14,8 +14,9 @@ const PLAYER_PATH = '/';
  * The app shell: the top bar with the section switch (the player and the Pitch Match game),
  * the routed view, and the footer with the recording's credit and project links.
  *
- * Each view owns its own audio and keyboard handling. The shortcuts button opens the player's
- * shortcut card, so it shows on the player route only.
+ * Each view owns its own audio and keyboard handling. The shortcuts button, the HQ renderer
+ * status, the recording credit and the API reference link belong to the player (the game uses
+ * no recording and no server), so they show on the player route only.
  */
 @Component({
   selector: 'app-root',

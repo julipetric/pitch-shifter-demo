@@ -96,6 +96,7 @@ export class PlaybackEngine implements OnDestroy {
   private readonly playing = signal(false);
   private readonly buffering = signal(false);
   private readonly failed = signal(false);
+  private readonly started = signal(false);
   /** Playback position on the source timeline, updated on the element's timeupdate events. */
   private readonly position = signal(0);
   private readonly length = signal(0);
@@ -103,6 +104,8 @@ export class PlaybackEngine implements OnDestroy {
   private readonly muted = signal(false);
 
   readonly isPlaying = this.playing.asReadonly();
+  /** True once playback has started at least once, and stays true for the rest of the session. */
+  readonly hasStarted = this.started.asReadonly();
   /** True while playback waits for data. */
   readonly isBuffering = this.buffering.asReadonly();
   /** True when the track file failed to load or play; {@link retry} loads it again. */
@@ -342,7 +345,10 @@ export class PlaybackEngine implements OnDestroy {
 
   private listen(element: HTMLAudioElement): void {
     const handlers: Record<MediaEventName, () => void> = {
-      play: () => this.playing.set(true),
+      play: () => {
+        this.playing.set(true);
+        this.started.set(true);
+      },
       pause: () => {
         this.playing.set(false);
         this.buffering.set(false);

@@ -190,8 +190,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -215,6 +215,37 @@
     transform: scale(0.96);
   }
 
+  // Until the track has played once, a ring in the spectral colours pulses outwards from the
+  // button and a soft glow marks it as the way in. Reduced motion keeps the ring still.
+  &.is-inviting {
+    box-shadow: 0 0 28px -4px rgb(239 83 149 / 0.5);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      padding: 2px;
+      border-radius: 50%;
+      background: conic-gradient(
+        var(--spectral-0),
+        var(--spectral-1),
+        var(--spectral-2),
+        var(--spectral-3),
+        var(--spectral-4),
+        var(--spectral-0)
+      );
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+      pointer-events: none;
+      animation: invite-pulse 2.4s var(--ease-out) infinite;
+    }
+  }
+
   // A turning arc while the stream buffers or the server processes.
   &.is-busy::after {
     content: '';
@@ -225,6 +256,26 @@
     border-top-color: var(--c-text);
     border-right-color: rgb(242 241 247 / 0.35);
     animation: spin 0.9s linear infinite;
+  }
+}
+
+@keyframes invite-pulse {
+  from {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+
+  75%,
+  to {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play-button.is-inviting::before {
+    animation: none;
+    transform: scale(1.1);
   }
 }
 

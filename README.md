@@ -1,255 +1,161 @@
-# Pitch Shifter Demo
+# Pitch Shifter
 
 [![CI](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/ci.yml)
 [![Live demo](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml/badge.svg)](https://github.com/julipetric/pitch-shifter-demo/actions/workflows/live-demo.yml)
 
-**[▶ Open the live demo](https://red-bay-079c0471e.4.azurestaticapps.net)** ·
-[API (Swagger)](https://pitch-shifter-demo-api.azurewebsites.net/swagger) ·
-hosted on Azure's free tier, so the first request after idle time can take around 20 seconds.
+A real-time pitch and tempo shifter that runs entirely in the browser, with a colour-coded live
+spectrum, and **Pitch Match**, a small game built on top of it. Angular 19, Web Audio, Canvas.
 
-Change the pitch and tempo of a track on the server while it streams, and see what the processing does:
-the original and processed waveforms one above the other, coloured by frequency, under a live
-spectrum that lights the stage. Angular 19 + ASP.NET Core 8, one `docker compose up` away.
+**[Open the player](https://red-bay-079c0471e.4.azurestaticapps.net)** ·
+**[Play Pitch Match](https://red-bay-079c0471e.4.azurestaticapps.net/play)** ·
+[Source](https://github.com/julipetric/pitch-shifter-demo)
 
-![Pitch Shifter playing at 90% tempo, a perfect fifth up: the original and processed waveforms coloured by frequency, the live spectrum, and the tempo and pitch knobs beside them](docs/images/hero.png)
+![The player mid-playback with the Giant preset, an octave down: the original and processed waveforms coloured by frequency, the live spectrum, and the tempo and pitch knobs beside them](docs/images/hero.png)
 
-<details>
-<summary>Animated walkthrough</summary>
+![Pitch Match: a Perfect round with confetti bursting from the knob](docs/images/pitch-match.png)
 
-![Playing the track and picking the Chipmunk and Slow motion presets: the knobs turn, the server processes the track and the processed waveform takes the colours of its new pitch](docs/images/demo.gif)
+## Try it in 30 seconds
 
-The waits for the server are sped up four times.
+1. Open the [player](https://red-bay-079c0471e.4.azurestaticapps.net) and press **Play**.
+2. Pick the **Giant** or **Chipmunk** preset, or drag the **Pitch** knob (or press `[` and `]`). The sound
+   follows your hand with no wait, and the processed waveform takes the colours of its new pitch.
+3. Open [Pitch Match](https://red-bay-079c0471e.4.azurestaticapps.net/play). Listen to the target note,
+   turn the knob until yours matches (hold `T` to hear the target again), press `Enter` to lock in. Five
+   rounds, scored to the cent. Headphones help.
 
-</details>
+![Playing the track, picking presets and dragging the knobs, then a round of Pitch Match](docs/images/demo.gif)
 
-## Features
+Everything you hear and see runs in the browser. Only the **Download HQ** button calls the .NET API,
+which is hosted on a free tier, so that one button can take about 20 seconds the first time.
 
-- **Tempo 50 to 125 % and pitch -12 to +12 semitones** (half-semitone steps), from two rotary knobs:
-  drag, scroll or use the arrow keys, double-click to reset. The pitch knob names the interval
-  ("Perfect fifth up"). With *Preserve pitch* off, tempo behaves like a tape speed change and the pitch
-  knob shows the shift it causes.
-- **Presets** for the classic effects (slow motion, chipmunk, giant, nightcore, practice speed), each
-  applied in one step without losing the playback position.
-- **Processing on the server.** The API time-stretches and pitch-shifts with SoundTouch, encodes the
-  result to MP3 with LAME and streams it while it is being produced.
-- **Colour is frequency.** Waveform bars are coloured by the dominant frequency of their time segment
-  (a chunked FFT in the browser) on a logarithmic violet-to-gold scale, so raising the pitch visibly
-  brightens the processed waveform. Both views show the whole track, aligned by musical position;
-  click either one to seek.
-- **Live spectrum and stage light.** A Web Audio analyser drives a 48-band spectrum, which doubles as
-  the colour legend, and a glow behind the stage tinted by the frequency that dominates what is playing.
-- **Keyboard first.** Space or K to play, arrows to seek, `[` `]` for pitch, `-` `+` for tempo, 1–6
-  for presets; `?` lists them all. Every control has an accessible name and value.
-- **Seek, volume, mute and duration display.** Seeking a processed stream restarts it at the requested
-  offset; the metadata endpoint reports the processed duration for the chosen tempo.
-- **Self-contained fallback.** If no sample is available the API serves a generated 5-second 440 Hz tone.
-- **Stateless API** with centrally validated parameters and an `IAudioProcessor` abstraction around the
-  processing library.
+## What's interesting for a frontend engineer
+
+- **A real-time pitch shifter, written from scratch** (`frontend/src/app/dsp`). Two Hann-windowed
+  grains read a circular buffer at `2^(semitones/12)`, restart on correlation-aligned delays, use
+  Catmull-Rom interpolation and smooth the knob over 20 ms; at 0 semitones it bypasses cleanly. The
+  core is plain TypeScript with no Web Audio dependency, unit-tested on synthetic signals, and wrapped by
+  an `AudioWorklet`. Measured on a 440 Hz tone across 14 shifts from −12 to +12 semitones, the worst pitch
+  error is 0.5 cent; stereo runs about 130 times faster than real time (0.02 ms of the 2.7 ms render
+  quantum, Node 24); `process()` allocates nothing; sweeps and preset jumps are tested for clicks.
+- **Instant tempo.** Tempo is the media element's `playbackRate` with `preservesPitch`, and tape mode
+  switches preservation off, so there is no request and no wait.
+- **Canvas at 60 fps, outside Angular's zone.** The spectrum, the waveform lanes, the stage glow and the
+  confetti draw in `requestAnimationFrame` loops with pre-allocated buffers (no allocation per frame)
+  that stop when nothing moves. The playhead is a CSS custom property read by a compositor-only
+  `transform`.
+- **One colour scale for sound.** `spectral-palette.ts` maps 50 Hz–10 kHz logarithmically onto an
+  OKLab-interpolated scale whose lightness rises with frequency (a unit test guards it). Interface chrome
+  stays neutral, so colour always means pitch.
+- **An accessible custom knob.** WAI-ARIA slider with drag, Shift for fine control, wheel, arrows, Page
+  Up/Down, Home/End and double-click reset; spoken values such as "plus 7 semitones, perfect fifth up";
+  forced-colours and reduced-motion support.
+- **The minigame.** Pure rules (`game/pitch-match.ts`: seeded rounds, scoring to the cent) under a signal
+  state machine (intro, listening, tuning, result, summary) in which every transition applies only in its
+  source phase. Synthesised voices with glide and beating as the notes converge, tiered chimes, a count-up
+  score, canvas confetti, a best score in `localStorage` and full keyboard play.
+- **Modern Angular.** Standalone components, signals, `OnPush`, `@defer` for the waveform lanes and a lazy
+  route for the game: the initial bundle is 488.7 kB (129.7 kB estimated transfer) and the game adds a
+  separate 43.4 kB chunk (11.9 kB) only when `/play` is opened. 387 specs.
+- **First paint.** An inline pre-boot screen (brand mark and a loading line) covers the dark gap before
+  Angular boots, and `og:*` tags give shared links a preview.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    UI["Angular app<br/>transport, knobs, presets"]
-    WF["Waveform views<br/>WaveSurfer.js + Web Audio API"]
-    AN["Live spectrum + stage light<br/>Web Audio AnalyserNode"]
+  subgraph Browser["Browser: everything you hear"]
+    UI["Angular app<br/>player + Pitch Match (lazy)"]
+    ENG["PlaybackEngine<br/>&lt;audio&gt; + playbackRate"]
+    WK["AudioWorklet<br/>PitchShifter"]
+    AN["AnalyserNode"]
+    CV["Canvas<br/>spectrum, waveforms, glow, confetti"]
+    GA["GameAudio<br/>oscillator voices"]
+  end
+  MP3[("maple-leaf-rag.mp3<br/>static asset")]
+  OUT(("Speakers"))
+  subgraph Server["Optional: .NET 8 API"]
+    API["/api/audio/stream, /health"]
+    ST["SoundTouch + LAME"]
   end
 
-  subgraph Server["Docker Compose"]
-    NGINX["nginx<br/>static bundle + reverse proxy"]
-    API["ASP.NET Core Minimal API"]
-    SVC["AudioStreamService"]
-    PROC["SoundTouchAudioProcessor<br/>SoundTouch + LAME MP3"]
-    FILES[("Sample audio")]
-  end
-
-  UI -->|"stream / metadata URLs"| NGINX
-  WF -->|"same stream URLs"| NGINX
-  UI -->|"playing audio"| AN
-  NGINX -->|"/api, /health, /diagnostics"| API
-  API --> SVC
-  SVC -->|"neutral tempo and pitch: file + range"| FILES
-  SVC -->|"processed"| PROC
-  FILES --> PROC
-  PROC -->|"audio/mpeg, streamed"| API
+  UI --> ENG
+  MP3 --> ENG
+  ENG --> WK --> AN --> OUT
+  AN --> CV
+  UI --> GA --> OUT
+  UI -. "Download HQ" .-> API --> ST
 ```
 
-1. The browser loads the Angular bundle from nginx and calls the API on the same origin.
-2. `AudioApiService` builds `/api/audio/stream?...` and `/api/audio/metadata?...` URLs from the current
-   tempo, pitch and preserve-pitch values. Tempo changes are debounced; pitch changes and presets apply
-   when the knob is released or the preset picked. Each change reloads the stream.
-3. For neutral parameters the API serves the sample file as it is, with range support. Otherwise
-   `AudioStreamService` decodes the sample, `SoundTouchAudioProcessor` processes and encodes it on a
-   background task, and the HTTP response reads from a pipe, so bytes flow while encoding continues.
-4. The `<audio>` element plays the stream through a Web Audio analyser that feeds the live spectrum and
-   the stage light. Two WaveSurfer.js views load the whole original and processed tracks, and
-   `WaveformFrequencyService` colours their bars.
-
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/STACK.md](docs/STACK.md).
+The track is a static asset. The player plays it through the media element (tempo), an `AudioWorklet`
+(pitch) and an analyser that feeds the visuals; the game synthesises its own notes. The .NET API renders
+a high-quality SoundTouch version of the track on demand for **Download HQ** and is optional: the app
+works while it sleeps, and the topbar shows its state. More detail:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/STACK.md](docs/STACK.md).
 
 ## Quick start
 
-Requires Docker with Compose.
+With Docker (the app and the API behind one port):
 
 ```bash
 git clone https://github.com/julipetric/pitch-shifter-demo.git
 cd pitch-shifter-demo
-docker compose up --build
+docker compose up --build        # http://localhost:8080 (APP_PORT=9000 for another port)
 ```
 
-Open <http://localhost:8080>, press **Play**, then turn the **Tempo** and **Pitch** knobs or pick a preset.
-Press `?` for the keyboard shortcuts. Use
-`APP_PORT=9000 docker compose up --build` for another host port, and `docker compose down` to stop.
-
-Swagger UI is at <http://localhost:8080/swagger>.
-
-## Manual development setup
-
-Requires the .NET 8 SDK and Node.js 20 or 22 (`scripts/dev-setup.sh` / `scripts/dev-setup.ps1` check for
-the tools and can install them; see [docs/SETUP.md](docs/SETUP.md)).
+Frontend only (Node.js 20 or 22):
 
 ```bash
-# terminal 1: API on http://localhost:5041
-dotnet run --project backend/pitch-shifter-demo-backend
-
-# terminal 2: Angular dev server on http://localhost:4200
 cd frontend
 npm ci
-npm start
+npm start                        # http://localhost:4200
+npm run build                    # production bundle in dist/pitch-shifter-demo-frontend/browser
 ```
 
-The dev build calls `http://localhost:5041`, and the API allows the origin `http://localhost:4200` by
-default. Encoding processed audio needs the native LAME library: Windows works out of the box; on Linux
-or macOS use the Docker setup above. Details: [backend/README.md](backend/README.md),
-[frontend/README.md](frontend/README.md).
+`npm start`, `build`, `watch` and `test` first run `npm run build:worklets`, which type-checks and bundles
+the AudioWorklet into `src/app/dsp/generated/` (gitignored). Run it yourself before calling `ng`
+directly. Add the API with `dotnet run --project backend/pitch-shifter-demo-backend` (.NET 8 SDK) when you
+want **Download HQ**; see [docs/SETUP.md](docs/SETUP.md), [frontend/README.md](frontend/README.md) and
+[backend/README.md](backend/README.md) (endpoints, parameters and configuration).
 
-## API reference
-
-Interactive documentation is served at `/swagger`.
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /api/audio/stream` | The default sample, processed according to the query parameters below. |
-| `GET /api/audio/metadata` | `{ "sourceDurationSeconds": n, "processedDurationSeconds": n }` for the same parameters. |
-| `GET /health` | `{ "status": "ok" }` |
-| `GET /diagnostics/audio` | How the sample path and file were resolved (configuration, resolved paths, existence). |
-
-| Query parameter | Default | Range |
-|-----------------|---------|-------|
-| `tempoPercent` | `100` | 50 to 125 |
-| `pitchSemitones` | `0` | -12 to 12, in steps of 0.5 |
-| `preservePitch` | `true` | `true` or `false` |
-| `startSeconds` (stream only) | `0` | 0 or more, on the processed timeline |
-
-Out-of-range values return `400` with `{ "error": "..." }`.
+## Tests
 
 ```bash
-# 80 % tempo, up 3 semitones, starting 30 s into the processed audio
-curl -o out.mp3 "http://localhost:8080/api/audio/stream?tempoPercent=80&pitchSemitones=3&startSeconds=30"
-
-curl "http://localhost:8080/api/audio/metadata?tempoPercent=80"
+cd frontend && npm run test:ci   # 387 Jasmine specs in headless Chromium or Edge (CHROME_BIN)
+dotnet test backend/PitchShifterDemo.sln                  # backend, xUnit
 ```
 
-Neutral parameters (`tempoPercent=100`, `pitchSemitones=0`) return the sample file itself with HTTP range
-support. Any other combination returns a 128 kbps `audio/mpeg` stream without range support.
-Configuration keys (`Audio:*`, `Cors:AllowedOrigins`, `Swagger:Enabled`, ...) are listed in
-[backend/README.md](backend/README.md#configuration).
-
-## Key technical decisions
-
-- **Streaming through a pipe.** Processing and MP3 encoding run on a background task that writes into a
-  `System.IO.Pipelines` pipe; the response reads from the other end. Playback can start before the whole
-  file has been processed, and the encoded output is never buffered in full.
-- **Seeking by re-requesting.** A processed stream has no known length and no range support, so a seek
-  asks for a new stream with `startSeconds`. The offset is converted from the processed to the source
-  timeline using the tempo ratio.
-- **Validation in one place.** `AudioProcessingParameters.TryCreate` owns the ranges and step size and is
-  shared by the stream and metadata endpoints.
-- **Managed MP3 decoding.** NLayer decodes MP3 input, so the API does not depend on an operating-system
-  codec.
-- **Swappable processing.** `IAudioProcessor` separates the HTTP layer and `AudioStreamService` from
-  SoundTouch, so another algorithm can be plugged in.
-- **Animation without change detection.** The playhead, the spectrum and the stage light run in
-  `requestAnimationFrame` loops outside Angular's zone. The playhead reaches the waveforms as CSS custom
-  properties mapped to a compositor-only `transform`; the loops stop once playback stops and the visuals
-  settle.
-- **Responsive UI.** `OnPush` components with signal inputs, `@defer` for the waveform views, a debounced
-  stream reload that never drops a change, a facade service that cancels stale metadata requests with
-  `switchMap`, and frequency analysis that works in small chunks, yields to the main thread between them
-  and can be aborted.
-- **One colour scale for sound.** `spectral-palette.ts` maps 50 Hz–10 kHz logarithmically onto an
-  OKLab-interpolated scale whose lightness rises with frequency (a unit test guards it), precomputed
-  into a lookup table for the canvases. Interface chrome stays neutral, so colour always means
-  frequency.
-- **Accessible custom controls.** The knobs implement the WAI-ARIA slider pattern (arrows, Page Up/Down,
-  Home/End) with spoken values such as "plus 7 semitones, perfect fifth up"; seek and volume are native
-  range inputs; focus is always visible and reduced motion is respected.
-- **Same origin by default.** The production bundle uses an empty API base URL, resolved against the
-  page origin, and nginx proxies the API, so no CORS setup is needed. Another origin is a build-time
-  setting (`AUDIO_API_BASE_URL`) plus `Cors:AllowedOrigins` on the API.
-- **Graceful degradation.** If the sample is missing or cannot be decoded, a generated tone is served;
-  if processing cannot start, the original file is streamed.
-
-## Testing
-
-```bash
-# backend: xUnit, including in-process HTTP tests
-dotnet test backend/PitchShifterDemo.sln
-docker build --target test ./backend          # the same suite in Docker
-
-# frontend: Jasmine + Karma in headless Chromium/Chrome
-cd frontend && npm run test:ci
-```
-
-Karma uses the browser named by `CHROME_BIN`; any Chromium-based browser works (for example Microsoft
-Edge). GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds and tests the
-backend, builds and tests the frontend on Node 20 and 22, then starts the Docker Compose stack and checks
-the shell, the proxied API and a processed MP3 stream.
+The frontend specs cover the DSP core (pitch accuracy, clicks, real-time factor), the playback engine,
+the game's rules, state machine and view, the knob, the palette and the shell. GitHub Actions
+([`ci.yml`](.github/workflows/ci.yml)) builds and tests both halves and smoke-tests the Docker stack.
 
 ## Project structure
 
 ```
 .
-├── backend/
-│   ├── PitchShifterDemo.sln
-│   ├── Dockerfile
-│   ├── pitch-shifter-demo-backend/        ASP.NET Core 8 Minimal API
-│   │   ├── Program.cs                     endpoints, CORS, Swagger
-│   │   ├── Options/                       configuration binding
-│   │   ├── Services/                      parameters, stream service, SoundTouch processor
-│   │   └── Content/Samples/               bundled sample audio and its license
-│   └── pitch-shifter-demo-backend.Tests/  xUnit tests
-├── frontend/                              Angular 19 app (Angular Material, WaveSurfer.js)
-│   ├── Dockerfile
-│   ├── nginx/default.conf.template        static hosting + API proxy
-│   └── src/
-│       ├── styles.scss                    design tokens, Material theme
-│       └── app/                           shell, ui/ (knob, spectrum, stage light), waveform/,
-│                                          services/, music/ (intervals, presets), visual/ (palette)
-├── docs/                                  architecture, stack, setup, deployment, images
-├── openspec/                              specifications and archived change proposals
-├── scripts/                               developer environment bootstrap (PowerShell, bash)
-├── .github/workflows/ci.yml
-├── docker-compose.yml
+├── frontend/                          Angular 19 app
+│   ├── public/                        track, favicon, og-image, staticwebapp.config.json
+│   ├── scripts/build-worklets.mjs     bundles the AudioWorklet into a string module
+│   └── src/app/
+│       ├── dsp/                       PitchShifter core and its worklet
+│       ├── playback/                  PlaybackEngine (tempo, tape mode), pitch stage
+│       ├── player/                    the player view
+│       ├── game/                      Pitch Match: rules, session, audio, view, confetti
+│       ├── ui/                        knob, spectrum, stage light, shortcuts, HQ download
+│       ├── waveform/                  waveform lanes and frequency analysis
+│       └── visual/, music/, services/ palette, intervals and presets, analysis and API clients
+├── backend/                           ASP.NET Core 8 Minimal API (HQ render) and its tests
+├── docs/                              architecture, stack, setup, deployment, images
+├── openspec/                          specifications and archived change proposals
 ├── CHANGELOG.md
-└── LICENSE
+└── docker-compose.yml
 ```
-
-### Spec-driven workflow
-
-The project was built with [OpenSpec](https://github.com/Fission-AI/OpenSpec): each feature starts as a
-change proposal with design notes, tasks and delta specs, and is archived into the main specs once it
-ships. `openspec/specs/` holds the current capabilities (audio stream endpoint, audio processing service,
-frontend transport, waveform analyzer, ...) and `openspec/changes/archive/` the history of each change.
-`openspec init` regenerates the editor integration in `.cursor/`, which is not tracked.
 
 ## Deployment
 
-`docker compose up --build` is the supported way to run the whole app on any host with Docker. The
-[live demo](https://red-bay-079c0471e.4.azurestaticapps.net) uses a split layout (Azure Static Web Apps
-for the bundle, Azure App Service for the API), documented in
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), with step-by-step guides for
+`docker compose up --build` runs the whole app on any host with Docker. The
+[live demo](https://red-bay-079c0471e.4.azurestaticapps.net) splits it: Azure Static Web Apps serves the
+bundle (`staticwebapp.config.json` routes deep links such as `/play` to the app) and Azure App Service
+runs the API, documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), with guides for
 [the backend](docs/AZURE-BACKEND-DEPLOY.md) and [the frontend](docs/azure-frontend-deploy.md). The
 [Live demo workflow](.github/workflows/live-demo.yml) checks the hosted frontend and API every six hours.
 

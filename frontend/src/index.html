@@ -5,14 +5,75 @@
   <title>Pitch Shifter</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Change the pitch and tempo of a track while it streams, and compare the original and processed waveforms side by side.">
+  <meta name="description" content="Shift the pitch and tempo of a track in real time, in the browser, and watch the spectrum respond. Includes Pitch Match, a minigame where you tune a note to a target.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0f0f15">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pitch Shifter">
+  <meta property="og:title" content="Pitch Shifter: real-time pitch and tempo in the browser">
+  <meta property="og:description" content="Turn a knob and hear the change as it moves: an AudioWorklet pitch shifter written from scratch, a colour-coded live spectrum, and Pitch Match, a tuning minigame.">
+  <meta property="og:url" content="https://red-bay-079c0471e.4.azurestaticapps.net/">
+  <meta property="og:image" content="https://red-bay-079c0471e.4.azurestaticapps.net/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Pitch Shifter player: original and processed waveforms coloured by frequency above a live spectrum, with the tempo and pitch knobs beside them.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" href="favicon.ico" sizes="32x32">
-  <style>html { background: #0f0f15; }</style>
+  <style>
+    html { background: #0f0f15; }
+
+    /* Shown inside <app-root> until Angular replaces it with the app. */
+    .preboot {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      color: #a9a8ba;
+      font: 500 15px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      letter-spacing: 0.02em;
+    }
+    .preboot svg { width: 64px; height: 64px; }
+    .preboot-bars path { transform-box: fill-box; transform-origin: center; animation: preboot-bar 1.1s ease-in-out infinite alternate; }
+    .preboot-bars path:nth-child(2) { animation-delay: 0.12s; }
+    .preboot-bars path:nth-child(3) { animation-delay: 0.24s; }
+    .preboot-bars path:nth-child(4) { animation-delay: 0.36s; }
+    .preboot-bars path:nth-child(5) { animation-delay: 0.48s; }
+    .preboot-line { position: relative; width: 120px; height: 2px; overflow: hidden; border-radius: 2px; background: #2a2a38; }
+    .preboot-line::after {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 40%;
+      background: linear-gradient(90deg, #6952db, #b446d3, #ef5395, #ff9044, #fce076);
+      animation: preboot-line 1.3s ease-in-out infinite;
+    }
+    @keyframes preboot-bar { from { transform: scaleY(0.45); } to { transform: scaleY(1); } }
+    @keyframes preboot-line { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .preboot-bars path, .preboot-line::after { animation: none; }
+      .preboot-line::after { width: 100%; opacity: 0.6; }
+    }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <app-root>
+    <div class="preboot" role="status">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#1c1c26" stroke="#3b3b4d"></rect>
+        <g class="preboot-bars" stroke-linecap="round" stroke-width="3.2">
+          <path d="M7 14.5v3" stroke="#6952db"></path>
+          <path d="M11.5 12v8" stroke="#b446d3"></path>
+          <path d="M16 9.5v13" stroke="#ef5395"></path>
+          <path d="M20.5 7.5v17" stroke="#ff9044"></path>
+          <path d="M25 5.5v21" stroke="#fce076"></path>
+        </g>
+      </svg>
+      <div class="preboot-line"></div>
+      <span>Loading Pitch Shifter…</span>
+    </div>
+  </app-root>
 </body>
 </html>

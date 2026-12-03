@@ -119,6 +119,37 @@ describe('PitchMatchComponent', () => {
       flush();
     }));
 
+    it("keeps the knob's focus ring off after a pointer press and shows it from the next key press", fakeAsync(() => {
+      const ringOpacity = () => host().style.getPropertyValue('--knob-focus-opacity');
+      expect(ringOpacity()).toBe('0');
+
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      startAndListen();
+
+      expect(document.activeElement).toBe(dial());
+      expect(ringOpacity()).toBe('0');
+
+      key('keydown', 'ArrowUp');
+      expect(ringOpacity()).toBe('');
+
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      render();
+      expect(ringOpacity()).toBe('0');
+      flush();
+    }));
+
+    it('shows the focus ring when the game was started from the keyboard', fakeAsync(() => {
+      key('keydown', 'Enter');
+      render();
+      tick(LISTEN_PHASE_MS);
+      render();
+
+      expect(component.phase()).toBe('tuning');
+      expect(document.activeElement).toBe(dial());
+      expect(host().style.getPropertyValue('--knob-focus-opacity')).toBe('');
+      flush();
+    }));
+
     it('never shows the target before lock-in, only the colour of the player\'s note', fakeAsync(() => {
       startAndListen();
       const round = component.session.round()!;

@@ -213,6 +213,7 @@ router-outlet {
 .footer-links {
   display: flex;
   gap: var(--space-5);
+  margin-left: auto;
 
   a {
     color: var(--c-text-dim);

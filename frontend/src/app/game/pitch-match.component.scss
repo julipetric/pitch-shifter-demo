@@ -37,6 +37,8 @@ app-round-pips {
   margin-left: auto;
 }
 
+// The value reserves three digits (scores reach the hundreds) and starts next to its label,
+// so the pair reads as one unit and does not shift while the number counts up.
 .score {
   display: flex;
   align-items: baseline;
@@ -55,7 +57,7 @@ app-round-pips {
   font-size: var(--fs-2xl);
   font-weight: 700;
   line-height: 1;
-  text-align: right;
+  text-align: left;
 }
 
 // ---- Arena -----------------------------------------------------------------------------

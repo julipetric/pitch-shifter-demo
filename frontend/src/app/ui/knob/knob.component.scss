@@ -147,8 +147,10 @@
   opacity: 0;
 }
 
+// A host can mute the ring, for instance while a pointer user holds the focus, with
+// `--knob-focus-opacity: 0`; forced-colours mode below keeps its own outline.
 .dial:focus-visible .focus-ring {
-  opacity: 1;
+  opacity: var(--knob-focus-opacity, 1);
 }
 
 .cap-shadow {

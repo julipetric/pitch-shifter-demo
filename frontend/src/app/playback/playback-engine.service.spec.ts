@@ -111,6 +111,21 @@ describe('PlaybackEngine', () => {
     });
   });
 
+  describe('first play', () => {
+    it('reports that playback has started from the first play on, across element changes', () => {
+      expect(engine.hasStarted()).toBeFalse();
+      spyOn(audio, 'play').and.resolveTo();
+
+      engine.play();
+      expect(engine.hasStarted()).toBeFalse();
+      audio.dispatchEvent(new Event('play'));
+      expect(engine.hasStarted()).toBeTrue();
+
+      engine.detach();
+      expect(engine.hasStarted()).toBeTrue();
+    });
+  });
+
   describe('leaving and returning to the player', () => {
     it('stops playback when the element is released', () => {
       spyOn(audio, 'play').and.resolveTo();

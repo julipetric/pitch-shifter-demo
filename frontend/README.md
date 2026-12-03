@@ -1,8 +1,15 @@
 # Frontend (Angular)
 
-Angular 19 client for the pitch-shifter demo (**pitch-shifter-demo-frontend**): a dark audio console
-with tempo and pitch knobs, presets, a live spectrum and the original and processed waveforms side by
-side, coloured by frequency.
+Angular 19 client for the pitch-shifter demo (**pitch-shifter-demo-frontend**), two views in one dark
+audio-console design:
+
+- **Player** (`/`): tempo and pitch knobs, presets, a live spectrum and the original and processed
+  waveforms side by side, coloured by frequency. Tempo is the media element's `playbackRate`; pitch is
+  a from-scratch `AudioWorklet` shifter. Both react as the knob moves, with no server involved.
+- **Pitch Match** (`/play`): a five-round game in which the player turns a knob until a note matches a
+  target. It loads on demand in its own chunk.
+
+The .NET API is optional: the app uses it only for the "Download HQ" render and a health check.
 
 ## Run
 
@@ -11,42 +18,67 @@ npm ci
 npm start            # http://localhost:4200
 ```
 
-The development build calls the API at `http://localhost:5041` (see
-`src/environments/environment.ts`), so start the backend first
-(`dotnet run --project ../backend/pitch-shifter-demo-backend`). The backend allows
+`npm start`, `build`, `watch` and `test` run `npm run build:worklets` first, which bundles the
+AudioWorklet into `src/app/dsp/generated/` (gitignored). Run it yourself before calling `ng` directly.
+
+Everything but "Download HQ" works without a backend. For that button, start the API
+(`dotnet run --project ../backend/pitch-shifter-demo-backend`); the development build calls it at
+`http://localhost:5041` (see `src/environments/environment.ts`), and the backend allows
 `http://localhost:4200` by default.
 
 ## Structure
 
 ```
+public/
+├── audio/maple-leaf-rag.mp3         the track, served as a static file
+├── favicon.*, og-image.png          icons and the link-preview image
+└── staticwebapp.config.json         Azure Static Web Apps: unknown paths fall back to index.html
+scripts/build-worklets.mjs           type-checks and bundles the AudioWorklet into a string module
 src/
+├── index.html                       pre-boot screen, social meta tags
 ├── styles.scss                      design tokens, Material theme, element defaults
 └── app/
-    ├── app.component.*              page layout, transport, keyboard shortcuts; owns the <audio> element
+    ├── app.component.*              shell: top bar with the section switch, router outlet, footer
+    ├── app.routes.ts                '' → player, 'play' → game (lazy)
     ├── audio-api.token.ts           AUDIO_API_BASE_URL injection token
+    ├── track.ts                     the track's metadata and URL
+    ├── player/                      the player view: stage, transport, deck, keyboard shortcuts
+    ├── playback/
+    │   ├── playback-engine.service.ts   owns the <audio> element: tempo, tape mode, seeking, volume
+    │   ├── pitch-shift-stage.ts         loads the worklet and hosts it in the analysis graph
+    │   └── timeline.ts                  source timeline ↔ playback timeline
     ├── dsp/
     │   ├── pitch-shifter.ts         real-time pitch shifter (aligned two-grain delay line), no Web Audio
     │   ├── pitch-shifter.worklet.ts AudioWorklet processor around it
-    │   └── generated/               worklet bundle as a string, from scripts/build-worklets.mjs (gitignored)
-    ├── playback/
-    │   ├── playback-engine.service.ts   owns the <audio> element: tempo, tape mode, seeking, volume
-    │   └── pitch-shift-stage.ts         loads the worklet and hosts it in the analysis graph
+    │   ├── testing/                 signal helpers for the specs
+    │   └── generated/               worklet bundle as a string, from scripts/build-worklets.mjs
+    ├── game/                        Pitch Match
+    │   ├── pitch-match.ts               pure rules: seeded rounds, cents, scoring
+    │   ├── pitch-match-session.ts       signal state machine over the rules
+    │   ├── game-audio.ts                Web Audio voices: target, player note, chimes
+    │   ├── pitch-match.component.*      the view: timing, keyboard, feedback
+    │   └── ui/                          round pips, result, summary, confetti, count-up
     ├── music/
     │   ├── intervals.ts             interval names, semitone and tempo readouts, tape pitch
     │   └── presets.ts               presets and matching against the current parameters
     ├── pipes/format-time.pipe.ts    seconds to m:ss
     ├── services/
-    │   ├── audio-api.service.ts       builds stream, metadata and docs URLs
-    │   ├── audio-facade.service.ts    holds the processing parameters, exposes metadata$
-    │   └── audio-analysis.service.ts  Web Audio analyser behind the <audio> element
+    │   ├── audio-context.service.ts   the one AudioContext, shared by the player and the game
+    │   ├── audio-analysis.service.ts  analyser behind the pitch stage, feeding the visuals
+    │   ├── audio-api.service.ts       builds stream and docs URLs for the optional API
+    │   ├── backend-status.service.ts  health check with capped backoff, for the topbar
+    │   └── hq-render.service.ts       downloads the server's HQ render
     ├── ui/
     │   ├── knob/                    rotary control (WAI-ARIA slider), SVG
     │   ├── shortcuts/               keyboard shortcut reference, a popover
     │   ├── spectrum/                live spectrum analyser, canvas
-    │   └── stage-light/             glow tinted by the dominant frequency
+    │   ├── stage-light/             glow tinted by the dominant frequency
+    │   ├── backend-status/          topbar indicator of the HQ renderer
+    │   └── hq-download/             "Download HQ" button
     ├── visual/spectral-palette.ts   frequency → colour scale shared by every visual
     └── waveform/
-        ├── waveform-view.component.*      whole-track WaveSurfer.js view, playhead, click to seek
+        ├── track-analysis.service.ts      decodes the track once, peaks and frequency colouring
+        ├── waveform-view.component.*      canvas lane, playhead, click to seek
         └── waveform-frequency.service.*   chunked FFT: dominant frequency per segment (see the .md)
 ```
 
@@ -88,9 +120,13 @@ src/
 
 A focused knob takes the arrow keys, Page Up/Down, Home and End, following the WAI-ARIA slider pattern.
 
+In Pitch Match, `T` plays the target while held, the arrow keys tune by 5 cents (Page Up/Down by a
+semitone), and `Enter` locks the note in and moves on. The knob's focus ring shows while the last
+input was a key and stays hidden after a pointer press.
+
 ## API base URL
 
-`AudioApiService` resolves the base URL against the page origin, so it can be absolute
+Only the optional API uses it. `AudioApiService` resolves the base URL against the page origin, so it can be absolute
 (`https://api.example.com`), a path (`/backend`) or empty (same origin).
 
 - `ng serve` uses `src/environments/environment.ts`.
@@ -112,7 +148,9 @@ npm run build        # dist/pitch-shifter-demo-frontend/browser
 ```
 
 The `Dockerfile` builds the bundle and serves it with nginx; `nginx/default.conf.template` holds the
-proxy rules. See [Deployment](../docs/DEPLOYMENT.md).
+proxy rules. See [Deployment](../docs/DEPLOYMENT.md). For Azure Static Web Apps, `public/staticwebapp.config.json`
+is copied to the root of the output and rewrites unknown paths to `index.html`, so a deep link such as
+`/play` opens the game.
 
 ## Tests
 
@@ -129,8 +167,9 @@ $env:CHROME_BIN = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 npm run test:ci
 ```
 
-The specs cover the time pipe, URL building and metadata handling in `AudioApiService`, the facade,
-the spectral palette (including its lightness order), the interval and preset helpers, the knob's
-pointer, wheel and keyboard handling, the analysis service, the spectrum and stage light, the waveform
-view, the frequency analysis against synthetic sine tones (it runs in a real browser), and the main
-component's controls, presets and shortcuts.
+The specs cover the DSP core (pitch accuracy, clicks, robustness, real-time factor), the playback engine
+and its timeline, the pitch stage, the shell, the player view, the game's rules, session, audio and view,
+the knob's pointer, wheel and keyboard handling, the spectral palette (including its lightness order),
+the interval and preset helpers, the analysis, spectrum and stage light, the waveform view and its
+frequency analysis against synthetic sine tones (it runs in a real browser), and the services behind
+the optional API.
