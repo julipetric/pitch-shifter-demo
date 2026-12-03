@@ -7,10 +7,11 @@
 </div>
 
 <p class="best" [class.is-new]="isNewBest()">
+  <app-difficulty-badge [difficulty]="difficulty()" />
   @if (isNewBest()) {
     <span class="best-badge">New best</span>
   } @else {
-    Best {{ best() }}
+    <span class="best-score">Best {{ best() }}</span>
   }
 </p>
 
@@ -28,5 +29,6 @@
 
 <div class="actions">
   <button #playAgainButton type="button" class="primary-button" (click)="playAgain.emit()">Play again</button>
+  <button type="button" class="ghost-button" (click)="changeDifficulty.emit()">Change difficulty</button>
   <a class="ghost-button" routerLink="/">Back to the player</a>
 </div>

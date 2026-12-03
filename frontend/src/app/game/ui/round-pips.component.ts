@@ -51,6 +51,17 @@ interface Pip {
       animation: pip-fill var(--dur-slow) cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
+    // Narrow screens share the header with the difficulty badge and the score.
+    @media (max-width: 480px) {
+      .pip {
+        width: 18px;
+      }
+
+      .pip[data-state='current'] {
+        width: 28px;
+      }
+    }
+
     @keyframes pip-pulse {
       50% {
         opacity: 0.45;

@@ -418,6 +418,10 @@ app-knob {
     white-space: nowrap;
   }
 
+  .game-head {
+    gap: var(--space-3);
+  }
+
   app-round-pips {
     margin-left: 0;
   }

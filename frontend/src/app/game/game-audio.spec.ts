@@ -70,7 +70,7 @@ describe('GameAudio', () => {
   });
 
   it('plays the feedback of every rating without clipping', async () => {
-    for (const tier of ['perfect', 'great', 'good', 'off'] as const) {
+    for (const tier of ['perfect', 'great', 'good', 'close', 'off'] as const) {
       const context = offlineContext(1.5);
       const audio = new GameAudio(context);
       audio.startPlayer(300);
@@ -83,5 +83,17 @@ describe('GameAudio', () => {
       expect(peak).withContext(tier).toBeGreaterThan(0.05);
       expect(peak).withContext(tier).toBeLessThan(1);
     }
+  });
+
+  it('ticks when a stepped knob settles, then falls silent', async () => {
+    const context = offlineContext(0.5);
+    new GameAudio(context).playDetent();
+
+    const samples = (await context.startRendering()).getChannelData(0);
+    const peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
+
+    expect(peak).toBeGreaterThan(0.01);
+    expect(peak).toBeLessThan(0.1);
+    expect(rms(samples, SAMPLE_RATE * 0.1, SAMPLE_RATE * 0.5)).toBeLessThan(1e-4);
   });
 });

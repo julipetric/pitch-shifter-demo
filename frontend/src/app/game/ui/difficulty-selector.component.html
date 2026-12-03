@@ -1,0 +1,28 @@
+<div
+  class="segments"
+  role="radiogroup"
+  aria-label="Difficulty"
+  aria-describedby="difficulty-description"
+  (keydown)="onKeydown($event)"
+>
+  <span class="thumb" aria-hidden="true"></span>
+  @for (option of options; track option.id) {
+    <div
+      #segment
+      class="segment"
+      role="radio"
+      [attr.data-level]="option.id"
+      [attr.aria-checked]="option.id === value()"
+      [attr.tabindex]="option.id === value() ? 0 : -1"
+      (click)="select(option.id)"
+    >
+      <app-difficulty-badge compact [difficulty]="option.id" />
+      <span class="label">{{ option.label }}</span>
+    </div>
+  }
+</div>
+<p class="description" id="difficulty-description">
+  @for (sentence of description(); track $index) {
+    <span>{{ sentence }}</span>
+  }
+</p>

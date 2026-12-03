@@ -47,6 +47,10 @@
 }
 
 .best {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
   min-height: 26px;
   font-size: var(--fs-sm);
   font-weight: 600;

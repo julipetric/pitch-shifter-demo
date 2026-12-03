@@ -38,9 +38,15 @@ const CHIMES: Record<Exclude<Tier, 'off'>, readonly number[]> = {
   perfect: [1, 5 / 4, 3 / 2, 2],
   great: [1, 5 / 4, 3 / 2],
   good: [1, 3 / 2],
+  close: [1, 3 / 2],
 };
 const CHIME_SPACING_S = 0.075;
 const CHIME_DECAY_S = 0.9;
+
+/** The detent click of a stepped knob: a short, high, quiet tick. */
+const DETENT_HZ = 2200;
+const DETENT_LEVEL = 0.05;
+const DETENT_DECAY_S = 0.012;
 
 interface Voice {
   readonly oscillator: OscillatorNode;
@@ -115,8 +121,21 @@ export class GameAudio {
       this.playMiss(base / 2);
       return;
     }
-    const level = tier === 'good' ? 0.1 : 0.14;
+    const level = tier === 'good' || tier === 'close' ? 0.1 : 0.14;
     CHIMES[tier].forEach((ratio, i) => this.playBell(base * ratio, this.context.currentTime + i * CHIME_SPACING_S, level));
+  }
+
+  /** A tick for the knob settling on a note: a sine burst that fades within a few milliseconds. */
+  playDetent(): void {
+    const context = this.context;
+    const now = context.currentTime;
+    const oscillator = new OscillatorNode(context, { frequency: DETENT_HZ });
+    const envelope = new GainNode(context, { gain: 0 });
+    oscillator.connect(envelope).connect(this.output);
+    envelope.gain.setValueAtTime(DETENT_LEVEL, now);
+    envelope.gain.setTargetAtTime(0, now, DETENT_DECAY_S / 3);
+    oscillator.start(now);
+    oscillator.stop(now + DETENT_DECAY_S * 4);
   }
 
   /** Silences everything at once and leaves the output disconnected. */

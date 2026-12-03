@@ -1,5 +1,6 @@
-// The result card. `--tier` colours the rating, `--target` and `--guess` the two notes, and
-// `--offset` (-1 to 1) places the player's note on the meter.
+// The result card. `--tier` colours the rating, `--target` and `--guess` the two notes,
+// `--offset` (-1 to 1) places the player's note on the meter and `--zone` (0 to 1) sets the
+// half-width of the shaded band, both as shares of the meter's half-width.
 
 :host {
   display: grid;
@@ -95,12 +96,24 @@
   box-shadow: inset 0 0 0 1px var(--c-line);
 }
 
-// The Great band: 15 cents either side of the target.
+// The band the target's rating is lenient in: Great in cents, Close in semitones.
 .meter-zone {
   position: absolute;
-  inset: 4px calc(50% - 15%);
+  inset: 4px calc(50% - var(--zone) * (50% - 12px));
   border-radius: 999px;
   background: color-mix(in srgb, var(--target) 16%, transparent);
+}
+
+// A mark at each semitone of the tempered meter.
+.meter-mark {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + var(--at) * (50% - 12px));
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--c-line-strong);
+  translate: -50% -50%;
 }
 
 .meter-target,

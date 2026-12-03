@@ -2,6 +2,10 @@
   @if (phase() !== 'intro') {
     <header class="game-head">
       <h1 class="game-title">Pitch Match</h1>
+      <!-- The summary card names the difficulty itself. -->
+      @if (phase() !== 'summary') {
+        <app-difficulty-badge [difficulty]="session.difficultyId()" />
+      }
       <app-round-pips [count]="session.roundCount" [current]="session.roundIndex()" [results]="session.results()" />
       <p class="score">
         <span class="score-label">Score</span>
@@ -24,9 +28,14 @@
             <circle cx="60" cy="60" r="8" fill="var(--spectral-4)" stroke="none" />
           </svg>
           <h1 class="intro-title">Pitch Match</h1>
-          <p class="intro-lede">Hear a note, then turn the knob until yours matches it. Five rounds, scored to the cent.</p>
+          <p class="intro-lede">Hear a note, then turn the knob until yours matches it. Five rounds.</p>
+          <app-difficulty-selector [value]="session.difficultyId()" (valueChange)="chooseDifficulty($event)" />
           <ol class="steps">
-            <li><kbd>T</kbd> Hear the target</li>
+            @if (difficulty().canReplay) {
+              <li><kbd>T</kbd> Hear the target</li>
+            } @else {
+              <li>Hear the target once</li>
+            }
             <li><kbd>←</kbd><kbd>→</kbd> Tune your note</li>
             <li><kbd>Enter</kbd> Lock it in</li>
           </ol>
@@ -44,9 +53,11 @@
           <app-game-summary
             [results]="session.results()"
             [total]="session.totalScore()"
+            [difficulty]="session.difficultyId()"
             [best]="best()"
             [isNewBest]="isNewBest()"
             (playAgain)="start()"
+            (changeDifficulty)="changeDifficulty()"
           />
         </div>
       }
@@ -63,7 +74,7 @@
             <button
               type="button"
               class="nudge"
-              aria-label="5 cents lower"
+              [attr.aria-label]="nudgeDownLabel()"
               [disabled]="!canTune()"
               (click)="nudge(-1)"
             >
@@ -74,10 +85,10 @@
               [value]="session.offset()"
               [min]="knobMin"
               [max]="knobMax"
-              [step]="knobStep"
-              [largeStep]="1"
+              [step]="difficulty().knobStep"
+              [largeStep]="difficulty().knobLargeStep"
               [neutral]="0"
-              [travel]="knobTravel"
+              [travel]="difficulty().knobTravelPx"
               [readout]="knobReadout()"
               [caption]="knobCaption()"
               [valueText]="knobValueText()"
@@ -88,7 +99,7 @@
             <button
               type="button"
               class="nudge"
-              aria-label="5 cents higher"
+              [attr.aria-label]="nudgeUpLabel()"
               [disabled]="!canTune()"
               (click)="nudge(1)"
             >
@@ -101,23 +112,25 @@
           }
 
           <div class="actions">
-            <button
-              type="button"
-              class="ghost-button hear-button"
-              [disabled]="!canHearTarget()"
-              (pointerdown)="$event.button === 0 && hearTargetStart()"
-              (pointerup)="hearTargetEnd()"
-              (pointerleave)="hearTargetEnd()"
-              (pointercancel)="hearTargetEnd()"
-              (contextmenu)="$event.preventDefault()"
-              (click)="onHearTargetClick($event)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
-                <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
-              </svg>
-              Hear target <kbd>T</kbd>
-            </button>
+            @if (difficulty().canReplay) {
+              <button
+                type="button"
+                class="ghost-button hear-button"
+                [disabled]="!canHearTarget()"
+                (pointerdown)="$event.button === 0 && hearTargetStart()"
+                (pointerup)="hearTargetEnd()"
+                (pointerleave)="hearTargetEnd()"
+                (pointercancel)="hearTargetEnd()"
+                (contextmenu)="$event.preventDefault()"
+                (click)="onHearTargetClick($event)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+                  <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
+                </svg>
+                Hear target <kbd>T</kbd>
+              </button>
+            }
             @if (phase() === 'result') {
               <button #nextButton type="button" class="primary-button" (click)="next()">{{ nextLabel() }}</button>
             } @else {

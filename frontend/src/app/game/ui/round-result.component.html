@@ -8,6 +8,10 @@
   <span class="meter-end">Flat</span>
   <div class="meter-track">
     <span class="meter-zone"></span>
+    @if (kind() === 'tempered') {
+      <span class="meter-mark" style="--at: -0.5"></span>
+      <span class="meter-mark" style="--at: 0.5"></span>
+    }
     <span class="meter-target"></span>
     <span class="meter-guess"></span>
   </div>
@@ -17,10 +21,10 @@
 <dl class="notes">
   <div>
     <dt><span class="swatch target-swatch" aria-hidden="true"></span>Target</dt>
-    <dd>{{ targetHz() }}</dd>
+    <dd>{{ targetReadout() }}</dd>
   </div>
   <div>
     <dt><span class="swatch guess-swatch" aria-hidden="true"></span>You</dt>
-    <dd>{{ guessHz() }}</dd>
+    <dd>{{ guessReadout() }}</dd>
   </div>
 </dl>

@@ -1,10 +1,14 @@
+import { Difficulty, DifficultyId, difficultyById } from './difficulty';
+
 /**
  * Rules of Pitch Match: the rounds, the scoring and the wording of a result. Free of Angular
  * and of Web Audio, so every rule can be tested on its own.
  *
- * Pitches are MIDI note numbers with a fractional part (69 is A4, 440 Hz; one unit is one
- * equal-tempered semitone, 100 cents). Targets lie anywhere in their range, not only on the
- * notes of the keyboard, so neither a note name nor a whole-semitone offset gives one away.
+ * Pitches are MIDI note numbers (69 is A4, 440 Hz; one unit is one equal-tempered semitone,
+ * 100 cents). On the tempered levels targets and guesses are whole numbers, the notes of the
+ * keyboard, and an error counts in semitones. On the continuous level targets lie anywhere in
+ * their range, so neither a note name nor a whole-semitone offset gives one away, and an
+ * error counts in cents.
  */
 
 export const ROUND_COUNT = 5;
@@ -13,16 +17,14 @@ export const ROUND_COUNT = 5;
 export const TARGET_LOW_MIDI = 57;
 export const TARGET_HIGH_MIDI = 69;
 
-/** The player's note starts this many semitones above or below the target. */
+/** The player's note starts this many semitones, whole ones, above or below the target. */
 export const START_OFFSET_MIN = 3;
 export const START_OFFSET_MAX = 9;
 
 /** The knob turns the player's note this far, in semitones, either way from where it starts. */
 export const KNOB_RANGE = 12;
-/** Knob resolution, in semitones: 5 cents, so the best reachable error is 2.5 cents. */
-export const KNOB_STEP = 0.05;
 
-/** Targets of one game keep at least this distance, in semitones, from each other. */
+/** Targets of one game keep at least this distance, in semitones, from each other: two apart on the notes. */
 export const MIN_TARGET_SPACING = 1.5;
 /** A uniform random number in [0, 1). */
 export type Random = () => number;
@@ -50,20 +52,37 @@ export interface Round {
 }
 
 /**
- * The rounds of one game. Each target is drawn uniformly from the part of the target range
- * that lies at least MIN_TARGET_SPACING from every earlier target, so no two rounds sound
- * alike. Each start lies START_OFFSET_MIN to START_OFFSET_MAX semitones above or below its
- * target, the direction chosen at random.
+ * The rounds of one game. Each target is drawn uniformly from the pitches of the target range
+ * that lie at least MIN_TARGET_SPACING from every earlier target, so no two rounds sound
+ * alike: any pitch for a continuous level, a note for a tempered one. Each start lies
+ * START_OFFSET_MIN to START_OFFSET_MAX semitones above or below its target, the direction
+ * chosen at random; on a tempered level the distance is a whole number of semitones, so the
+ * target is on the knob's grid.
  */
-export function createRounds(random: Random, count = ROUND_COUNT): Round[] {
+export function createRounds(random: Random, difficulty: Difficulty, count = ROUND_COUNT): Round[] {
+  const tempered = difficulty.targetKind === 'tempered';
   const rounds: Round[] = [];
   for (let i = 0; i < count; i++) {
-    const targetMidi = drawTarget(random, rounds.map((round) => round.targetMidi));
-    const magnitude = START_OFFSET_MIN + random() * (START_OFFSET_MAX - START_OFFSET_MIN);
+    const taken = rounds.map((round) => round.targetMidi);
+    const targetMidi = tempered ? drawNote(random, taken) : drawTarget(random, taken);
+    const magnitude = tempered
+      ? START_OFFSET_MIN + Math.floor(random() * (START_OFFSET_MAX - START_OFFSET_MIN + 1))
+      : START_OFFSET_MIN + random() * (START_OFFSET_MAX - START_OFFSET_MIN);
     const startOffset = random() < 0.5 ? -magnitude : magnitude;
     rounds.push({ targetMidi, startOffset });
   }
   return rounds;
+}
+
+/**
+ * A note of the target range, uniform over those clear of `taken`. The range holds seven
+ * notes at the spacing; a game longer than that draws from all of its notes once none is clear.
+ */
+function drawNote(random: Random, taken: readonly number[]): number {
+  const notes = Array.from({ length: TARGET_HIGH_MIDI - TARGET_LOW_MIDI + 1 }, (_, i) => TARGET_LOW_MIDI + i);
+  const clear = notes.filter((note) => taken.every((other) => Math.abs(note - other) >= MIN_TARGET_SPACING));
+  const pool = clear.length > 0 ? clear : notes;
+  return pool[Math.floor(random() * pool.length)];
 }
 
 /**
@@ -105,35 +124,57 @@ export function guessMidi(round: Round, knobValue: number): number {
   return round.targetMidi + round.startOffset + knobValue;
 }
 
-export function midiToHz(midi: number): number {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
 // ---- Scoring ---------------------------------------------------------------------------
 
-export type Tier = 'perfect' | 'great' | 'good' | 'off';
+/** Ratings of a round. `great` and `good` belong to cents scoring, `close` to semitone scoring. */
+export type Tier = 'perfect' | 'great' | 'good' | 'close' | 'off';
 
-interface TierRule {
+const TIER_LABELS: Record<Tier, string> = {
+  perfect: 'Perfect',
+  great: 'Great',
+  good: 'Good',
+  close: 'Close',
+  off: 'Off',
+};
+
+interface CentsRule {
   readonly tier: Tier;
   /** Largest error, in whole cents, the tier accepts. */
   readonly maxCents: number;
   readonly bonus: number;
-  readonly label: string;
 }
 
 /**
- * Tiers from the tightest down. A trained ear tells about 5 cents apart; 30 cents is still
- * heard as the same note, slightly out of tune.
+ * Tiers of the continuous level, from the tightest down. A trained ear tells about 5 cents
+ * apart; 30 cents is still heard as the same note, slightly out of tune.
  */
-const TIER_RULES: readonly TierRule[] = [
-  { tier: 'perfect', maxCents: 5, bonus: 50, label: 'Perfect' },
-  { tier: 'great', maxCents: 15, bonus: 25, label: 'Great' },
-  { tier: 'good', maxCents: 30, bonus: 10, label: 'Good' },
-  { tier: 'off', maxCents: Number.POSITIVE_INFINITY, bonus: 0, label: 'Off' },
+const CENTS_RULES: readonly CentsRule[] = [
+  { tier: 'perfect', maxCents: 5, bonus: 50 },
+  { tier: 'great', maxCents: 15, bonus: 25 },
+  { tier: 'good', maxCents: 30, bonus: 10 },
+  { tier: 'off', maxCents: Number.POSITIVE_INFINITY, bonus: 0 },
 ];
 
 /** Points of a round with no error: 100 for accuracy and the Perfect bonus. */
-export const MAX_ROUND_POINTS = 100 + TIER_RULES[0].bonus;
+export const MAX_ROUND_POINTS = 100 + CENTS_RULES[0].bonus;
+
+interface SemitoneRule {
+  readonly tier: Tier;
+  /** Largest error, in whole semitones, the tier accepts. */
+  readonly maxSemitones: number;
+  readonly points: number;
+}
+
+/**
+ * Tiers of the tempered levels. The knob rests on notes, so the error is a whole number of
+ * semitones: the right note takes the points of a Perfect cents round, a neighbouring note
+ * takes a third of them and anything further out scores nothing.
+ */
+const SEMITONE_RULES: readonly SemitoneRule[] = [
+  { tier: 'perfect', maxSemitones: 0, points: MAX_ROUND_POINTS },
+  { tier: 'close', maxSemitones: 1, points: 50 },
+  { tier: 'off', maxSemitones: Number.POSITIVE_INFINITY, points: 0 },
+];
 
 /** Signed error in whole cents, positive when the guess is sharp (above the target). */
 export function centsOff(targetMidi: number, guess: number): number {
@@ -141,12 +182,22 @@ export function centsOff(targetMidi: number, guess: number): number {
   return cents === 0 ? 0 : cents;
 }
 
+/** Signed error in whole semitones, positive when the guess is sharp. */
+export function semitonesOff(targetMidi: number, guess: number): number {
+  const semitones = Math.round(guess - targetMidi);
+  return semitones === 0 ? 0 : semitones;
+}
+
 export function rateCents(cents: number): Tier {
-  return ruleFor(cents).tier;
+  return centsRuleFor(cents).tier;
+}
+
+export function rateSemitones(semitones: number): Tier {
+  return semitoneRuleFor(semitones).tier;
 }
 
 export function tierLabel(tier: Tier): string {
-  return TIER_RULES.find((rule) => rule.tier === tier)?.label ?? '';
+  return TIER_LABELS[tier];
 }
 
 /**
@@ -156,30 +207,83 @@ export function tierLabel(tier: Tier): string {
  */
 export function scoreCents(cents: number): number {
   const error = Math.abs(Math.round(cents));
-  return Math.max(0, 100 - error) + ruleFor(error).bonus;
+  return Math.max(0, 100 - error) + centsRuleFor(error).bonus;
 }
 
-function ruleFor(cents: number): TierRule {
+/** Points for an error in semitones: see SEMITONE_RULES. */
+export function scoreSemitones(semitones: number): number {
+  return semitoneRuleFor(semitones).points;
+}
+
+function centsRuleFor(cents: number): CentsRule {
   const error = Math.abs(Math.round(cents));
-  return TIER_RULES.find((rule) => error <= rule.maxCents) ?? TIER_RULES[TIER_RULES.length - 1];
+  return CENTS_RULES.find((rule) => error <= rule.maxCents) ?? CENTS_RULES[CENTS_RULES.length - 1];
+}
+
+function semitoneRuleFor(semitones: number): SemitoneRule {
+  const error = Math.abs(Math.round(semitones));
+  return SEMITONE_RULES.find((rule) => error <= rule.maxSemitones) ?? SEMITONE_RULES[SEMITONE_RULES.length - 1];
 }
 
 export interface RoundResult {
   readonly round: Round;
+  /** Level the round was played on, which decides how its error is measured and worded. */
+  readonly difficulty: DifficultyId;
   /** Pitch the player locked in. */
   readonly guessMidi: number;
-  /** Signed error in whole cents; positive is sharp. */
+  /** Signed error in whole cents; positive is sharp. A multiple of 100 on the tempered levels. */
   readonly cents: number;
   readonly tier: Tier;
   readonly points: number;
 }
 
-export function judgeRound(round: Round, guess: number): RoundResult {
+/** Judges a locked-in guess: in semitones on a tempered level, in cents on a continuous one. */
+export function judgeRound(round: Round, guess: number, difficulty: Difficulty): RoundResult {
+  if (difficulty.targetKind === 'tempered') {
+    const semitones = semitonesOff(round.targetMidi, guess);
+    const cents = semitones * 100;
+    return {
+      round,
+      difficulty: difficulty.id,
+      guessMidi: guess,
+      cents,
+      tier: rateSemitones(semitones),
+      points: scoreSemitones(semitones),
+    };
+  }
   const cents = centsOff(round.targetMidi, guess);
-  return { round, guessMidi: guess, cents, tier: rateCents(cents), points: scoreCents(cents) };
+  return { round, difficulty: difficulty.id, guessMidi: guess, cents, tier: rateCents(cents), points: scoreCents(cents) };
 }
 
 // ---- Wording ---------------------------------------------------------------------------
+
+/** Whether a result was measured in semitones. */
+function isSemitoneResult(result: RoundResult): boolean {
+  return difficultyById(result.difficulty).targetKind === 'tempered';
+}
+
+/** Error of a result as shown: "12 ¢ sharp", "Dead on", or on the notes "1 semitone sharp", "On the note". */
+export function formatError(result: RoundResult): string {
+  if (!isSemitoneResult(result)) return formatCents(result.cents);
+  const semitones = result.cents / 100;
+  if (semitones === 0) return 'On the note';
+  return describeSemitones(semitones);
+}
+
+/** Error of a result in the little room of a bar label: "12 ¢ sharp", "On note", "2 st flat". */
+export function formatErrorShort(result: RoundResult): string {
+  if (!isSemitoneResult(result)) return formatCents(result.cents);
+  const semitones = result.cents / 100;
+  if (semitones === 0) return 'On note';
+  return `${Math.abs(semitones)} st ${semitones > 0 ? 'sharp' : 'flat'}`;
+}
+
+/** Error of a result as spoken: "12 cents sharp", "dead on", "on the note", "2 semitones flat". */
+export function describeError(result: RoundResult): string {
+  if (!isSemitoneResult(result)) return describeCents(result.cents);
+  const semitones = result.cents / 100;
+  return semitones === 0 ? 'on the note' : describeSemitones(semitones);
+}
 
 /** Error as shown: "12 ¢ sharp", "7 ¢ flat", "Dead on". */
 export function formatCents(cents: number): string {
@@ -192,6 +296,12 @@ export function describeCents(cents: number): string {
   if (cents === 0) return 'dead on';
   const size = Math.abs(cents);
   return `${size} ${size === 1 ? 'cent' : 'cents'} ${cents > 0 ? 'sharp' : 'flat'}`;
+}
+
+/** A non-zero error in semitones in words: "1 semitone sharp", "2 semitones flat". */
+function describeSemitones(semitones: number): string {
+  const size = Math.abs(semitones);
+  return `${size} ${size === 1 ? 'semitone' : 'semitones'} ${semitones > 0 ? 'sharp' : 'flat'}`;
 }
 
 /** Frequency readout: "246.9 Hz". */

@@ -10,35 +10,27 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { midiToHz, noteName, spokenNoteName } from '../music/notes';
 import { AudioContextService } from '../services/audio-context.service';
 import { KnobComponent } from '../ui/knob/knob.component';
 import { spectralColor } from '../visual/spectral-palette';
-import { readBestScore, recordScore, SCORE_STORAGE } from './best-score';
+import { readBestScore, readLastDifficulty, recordScore, rememberDifficulty, SCORE_STORAGE } from './best-score';
+import { DifficultyId, isDifficultyId, listenPhaseMs } from './difficulty';
 import { GameAudio, MIN_TARGET_SECONDS } from './game-audio';
-import {
-  describeCents,
-  formatHz,
-  KNOB_RANGE,
-  KNOB_STEP,
-  midiToHz,
-  notePosition,
-  RoundResult,
-  tierLabel,
-} from './pitch-match';
+import { describeError, formatHz, KNOB_RANGE, notePosition, ROUND_COUNT, RoundResult, tierLabel } from './pitch-match';
 import { GAME_RANDOM, PitchMatchSession } from './pitch-match-session';
 import { CountUpDirective } from './ui/count-up.directive';
+import { DifficultyBadgeComponent } from './ui/difficulty-badge.component';
+import { DifficultySelectorComponent } from './ui/difficulty-selector.component';
 import { GameSummaryComponent } from './ui/game-summary.component';
 import { ParticleBurstComponent } from './ui/particle-burst.component';
 import { RoundPipsComponent } from './ui/round-pips.component';
 import { RoundResultComponent } from './ui/round-result.component';
 import { tierColor } from './ui/tier-color';
 
-/** How long the target sounds at the start of a round. */
-export const LISTEN_SECONDS = 1.4;
-/** From the start of a round to the knob being handed over: the target plus a short breath. */
-export const LISTEN_PHASE_MS = 1700;
-/** Pointer travel over the knob's whole range: about 4 cents per pixel, fine enough for a finger. */
-const KNOB_TRAVEL_PX = 600;
+/** Query parameter of the route that preselects a difficulty: `/play?level=easy`. */
+export const LEVEL_PARAM = 'level';
 /** Particles in the burst of each celebrated rating. */
 const BURST_PARTICLES = { perfect: 150, great: 80 } as const;
 /** The finishing chime of a new best plays on this pitch (A4). */
@@ -47,7 +39,7 @@ const FANFARE_HZ = 440;
 /** Elements where typed characters are text input, so the game's keys stay off. */
 const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable="true"], input';
 /** Elements that give Enter and the arrow keys their own meaning. */
-const INTERACTIVE_SELECTOR = 'button, a[href], [role="slider"]';
+const INTERACTIVE_SELECTOR = 'button, a[href], [role="slider"], [role="radio"]';
 
 /**
  * Pitch Match: hear a target note, then turn the knob until your own note matches it.
@@ -60,17 +52,33 @@ const INTERACTIVE_SELECTOR = 'button, a[href], [role="slider"]';
  * while the last input was a key, and stays hidden after a pointer press, where a ring around a
  * control the player did not ask to focus only distracts.
  *
- * Keys: T plays the target while held, the arrow keys tune by 5 cents (Page Up and Page Down
- * by a semitone) and Enter locks the note in, then moves on.
+ * The title screen chooses the difficulty, which `/play?level=easy|medium|hard` can preselect;
+ * the route keeps the query parameter in step with the choice. The difficulty decides how the
+ * knob moves (in whole semitones on the notes, in 5 cents on any frequency), how long the
+ * target sounds and whether it can be heard again.
+ *
+ * Keys: T plays the target while held, where the difficulty allows it, the arrow keys tune by
+ * one knob step (Page Up and Page Down by a larger one) and Enter locks the note in, then
+ * moves on.
  */
 @Component({
   selector: 'app-pitch-match',
-  imports: [CountUpDirective, GameSummaryComponent, KnobComponent, ParticleBurstComponent, RoundPipsComponent, RoundResultComponent],
+  imports: [
+    CountUpDirective,
+    DifficultyBadgeComponent,
+    DifficultySelectorComponent,
+    GameSummaryComponent,
+    KnobComponent,
+    ParticleBurstComponent,
+    RoundPipsComponent,
+    RoundResultComponent,
+  ],
   templateUrl: './pitch-match.component.html',
   styleUrl: './pitch-match.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.data-phase]': 'phase()',
+    '[attr.data-difficulty]': 'session.difficultyId()',
     '[style.--note]': 'noteColor()',
     '[style.--knob-focus-opacity]': 'keyboardActive() ? null : 0',
     '(document:pointerdown)': 'keyboardActive.set(false)',
@@ -82,21 +90,25 @@ export class PitchMatchComponent {
   private readonly contexts = inject(AudioContextService);
   private readonly storage = inject(SCORE_STORAGE);
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
-  readonly session = new PitchMatchSession(inject(GAME_RANDOM));
+  readonly session = new PitchMatchSession(inject(GAME_RANDOM), ROUND_COUNT, this.initialDifficulty());
   readonly phase = this.session.phase;
+  readonly difficulty = this.session.difficulty;
 
   readonly knobMin = -KNOB_RANGE;
   readonly knobMax = KNOB_RANGE;
-  readonly knobStep = KNOB_STEP;
-  readonly knobTravel = KNOB_TRAVEL_PX;
 
   private readonly knob = viewChild<KnobComponent, ElementRef<HTMLElement>>(KnobComponent, { read: ElementRef });
   private readonly nextButton = viewChild<ElementRef<HTMLButtonElement>>('nextButton');
   private readonly summary = viewChild(GameSummaryComponent);
+  private readonly selector = viewChild<DifficultySelectorComponent, ElementRef<HTMLElement>>(DifficultySelectorComponent, {
+    read: ElementRef,
+  });
   private readonly particles = viewChild(ParticleBurstComponent);
 
-  private readonly bestScore = signal(readBestScore(this.storage));
+  private readonly bestScore = signal(readBestScore(this.storage, this.session.difficultyId()));
   private readonly newBest = signal(false);
   private readonly announcementText = signal('');
   private readonly targetSounding = signal(false);
@@ -113,7 +125,9 @@ export class PitchMatchComponent {
   readonly hasSound = this.soundAvailable.asReadonly();
 
   readonly canTune = computed(() => this.phase() === 'tuning');
-  readonly canHearTarget = computed(() => this.phase() === 'tuning' || this.phase() === 'result');
+  /** Whether the target can sound again; some difficulties never allow it. */
+  readonly canHearTarget = this.session.canReplayTarget;
+  private readonly tempered = computed(() => this.difficulty().targetKind === 'tempered');
 
   /**
    * Colour of the player's note, which tints the knob and its halo. It appears once the knob
@@ -124,7 +138,13 @@ export class PitchMatchComponent {
     if (phase !== 'tuning' && phase !== 'result') return null;
     return spectralColor(notePosition(this.session.guessMidi()));
   });
-  readonly knobReadout = computed(() => (this.phase() === 'listening' ? '···' : formatHz(midiToHz(this.session.guessMidi()))));
+  /** The player's note as written under the knob: the note name before its frequency on the notes. */
+  readonly knobReadout = computed(() => {
+    if (this.phase() === 'listening') return '···';
+    const midi = this.session.guessMidi();
+    const hz = formatHz(midiToHz(midi));
+    return this.tempered() ? `${noteName(midi)} · ${hz}` : hz;
+  });
   readonly knobCaption = computed(() => {
     switch (this.phase()) {
       case 'listening':
@@ -135,7 +155,13 @@ export class PitchMatchComponent {
         return 'Locked in';
     }
   });
-  readonly knobValueText = computed(() => `Your note, ${Math.round(midiToHz(this.session.guessMidi()))} hertz`);
+  readonly knobValueText = computed(() => {
+    const midi = this.session.guessMidi();
+    const hertz = `${Math.round(midiToHz(midi))} hertz`;
+    return this.tempered() ? `Your note, ${spokenNoteName(midi)}, ${hertz}` : `Your note, ${hertz}`;
+  });
+  readonly nudgeDownLabel = computed(() => (this.tempered() ? 'A semitone lower' : '5 cents lower'));
+  readonly nudgeUpLabel = computed(() => (this.tempered() ? 'A semitone higher' : '5 cents higher'));
   readonly prompt = computed(() => {
     const round = `Round ${this.session.roundIndex() + 1}`;
     switch (this.phase()) {
@@ -164,23 +190,48 @@ export class PitchMatchComponent {
     });
   }
 
+  /** Chooses the difficulty of the next game on the title screen and keeps the route's query in step. */
+  chooseDifficulty(id: DifficultyId): void {
+    if (!this.session.setDifficulty(id)) return;
+    this.bestScore.set(readBestScore(this.storage, id));
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [LEVEL_PARAM]: id },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   /** Starts a game. Called from the Start or Play again click, so it may start the sound. */
   start(): void {
     this.prepareAudio();
     if (!this.session.start()) return;
+    rememberDifficulty(this.storage, this.session.difficultyId());
     this.newBest.set(false);
     this.enterRound();
   }
 
+  /** Returns from the summary to the title to pick the difficulty again. */
+  changeDifficulty(): void {
+    if (!this.session.backToIntro()) return;
+    this.newBest.set(false);
+    this.afterRender(() =>
+      this.selector()?.nativeElement.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus(),
+    );
+  }
+
   /** Sets the player's note from the knob. */
   onKnobChange(value: number): void {
+    const before = this.session.offset();
     if (!this.session.setOffset(value)) return;
     this.audio?.setPlayerHz(midiToHz(this.session.guessMidi()));
+    if (this.tempered() && this.session.offset() !== before) this.audio?.playDetent();
   }
 
   /** Moves the player's note by `steps` knob steps, on the knob's grid. */
   nudge(steps: number): void {
-    const value = Math.round((this.session.offset() + steps * KNOB_STEP) / KNOB_STEP) * KNOB_STEP;
+    const step = this.difficulty().knobStep;
+    const value = Math.round((this.session.offset() + steps * step) / step) * step;
     this.onKnobChange(Number(value.toFixed(2)));
   }
 
@@ -215,7 +266,7 @@ export class PitchMatchComponent {
     this.audio?.stopTarget();
     this.audio?.playFeedback(result.tier, midiToHz(result.round.targetMidi));
     this.announce(
-      `${tierLabel(result.tier)}! ${describeCents(result.cents)}. ${result.points} points. ` +
+      `${tierLabel(result.tier)}! ${describeError(result)}. ${result.points} points. ` +
         `Score ${this.session.totalScore()}.`,
     );
     this.afterRender(() => {
@@ -261,7 +312,8 @@ export class PitchMatchComponent {
       case 'PageDown': {
         if (!this.canTune() || onControl) return;
         const direction = event.key === 'ArrowUp' || event.key === 'ArrowRight' || event.key === 'PageUp' ? 1 : -1;
-        const steps = event.key.startsWith('Page') ? Math.round(1 / KNOB_STEP) : 1;
+        const { knobStep, knobLargeStep } = this.difficulty();
+        const steps = event.key.startsWith('Page') ? Math.round(knobLargeStep / knobStep) : 1;
         this.nudge(direction * steps);
         break;
       }
@@ -273,6 +325,12 @@ export class PitchMatchComponent {
 
   onKeyup(event: KeyboardEvent): void {
     if (event.key === 't' || event.key === 'T') this.hearTargetEnd();
+  }
+
+  /** The difficulty a visit opens on: the `level` query parameter, else the one played last. */
+  private initialDifficulty(): DifficultyId {
+    const level = this.route.snapshot.queryParamMap.get(LEVEL_PARAM);
+    return isDifficultyId(level) ? level : readLastDifficulty(this.storage);
   }
 
   /** Creates the game's sound in the shared context; called from a user gesture. */
@@ -299,22 +357,26 @@ export class PitchMatchComponent {
     clearTimeout(this.soundingTimer);
     this.targetHeld = false;
     this.targetSounding.set(true);
-    this.audio?.playTarget(midiToHz(round.targetMidi), LISTEN_SECONDS);
+    const difficulty = this.difficulty();
+    this.audio?.playTarget(midiToHz(round.targetMidi), difficulty.targetDurationMs / 1000);
     this.announce(`Round ${this.session.roundIndex() + 1} of ${this.session.roundCount}. Listen to the target note.`);
-    this.listenTimer = setTimeout(() => this.beginTuning(), LISTEN_PHASE_MS);
+    this.listenTimer = setTimeout(() => this.beginTuning(), listenPhaseMs(difficulty));
   }
 
   private beginTuning(): void {
     this.targetSounding.set(false);
     if (!this.session.beginTuning()) return;
     this.audio?.startPlayer(midiToHz(this.session.guessMidi()));
-    this.announce('Your turn. Turn the knob until your note matches, then press Enter. Hold T to hear the target.');
+    this.announce(
+      'Your turn. Turn the knob until your note matches, then press Enter.' +
+        (this.canHearTarget() ? ' Hold T to hear the target.' : ''),
+    );
     this.afterRender(() => this.dial()?.focus());
   }
 
   private finish(): void {
     const total = this.session.totalScore();
-    const { best, isNewBest } = recordScore(this.storage, total);
+    const { best, isNewBest } = recordScore(this.storage, this.session.difficultyId(), total);
     this.bestScore.set(best);
     this.newBest.set(isNewBest);
     if (isNewBest) this.audio?.playFeedback('perfect', FANFARE_HZ);

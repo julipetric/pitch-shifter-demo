@@ -19,9 +19,10 @@ spectrum, and **Pitch Match**, a small game built on top of it. Angular 19, Web 
 1. Open the [player](https://red-bay-079c0471e.4.azurestaticapps.net) and press **Play**.
 2. Pick the **Giant** or **Chipmunk** preset, or drag the **Pitch** knob (or press `[` and `]`). The sound
    follows your hand with no wait, and the processed waveform takes the colours of its new pitch.
-3. Open [Pitch Match](https://red-bay-079c0471e.4.azurestaticapps.net/play). Listen to the target note,
-   turn the knob until yours matches (hold `T` to hear the target again), press `Enter` to lock in. Five
-   rounds, scored to the cent. Headphones help.
+3. Open [Pitch Match](https://red-bay-079c0471e.4.azurestaticapps.net/play) and pick a difficulty:
+   **Easy** (notes of the scale, replay the target with `T`), **Medium** (notes, one listen) or **Hard**
+   (any frequency, one short listen, scored to the cent). Turn the knob until your note matches the target
+   and press `Enter` to lock in. Five rounds. Headphones help. `/play?level=hard` opens a level directly.
 
 ![Playing the track, picking presets and dragging the knobs, then a round of Pitch Match](docs/images/demo.gif)
 
@@ -50,13 +51,16 @@ which is hosted on a free tier, so that one button can take about 20 seconds the
 - **An accessible custom knob.** WAI-ARIA slider with drag, Shift for fine control, wheel, arrows, Page
   Up/Down, Home/End and double-click reset; spoken values such as "plus 7 semitones, perfect fifth up";
   forced-colours and reduced-motion support.
-- **The minigame.** Pure rules (`game/pitch-match.ts`: seeded rounds, scoring to the cent) under a signal
-  state machine (intro, listening, tuning, result, summary) in which every transition applies only in its
-  source phase. Synthesised voices with glide and beating as the notes converge, tiered chimes, a count-up
-  score, canvas confetti, a best score in `localStorage` and full keyboard play.
+- **The minigame.** Three difficulties defined as data (`game/difficulty.ts`): Easy and Medium target the
+  notes of the scale with a knob that moves in whole semitones and scores by semitone, Hard targets any
+  frequency and scores to the cent. Pure rules (`game/pitch-match.ts`: seeded rounds, scoring) under a
+  signal state machine (intro, listening, tuning, result, summary) in which every transition applies only
+  in its source phase, and replaying the target is illegal where the difficulty forbids it. Synthesised
+  voices with glide and beating as the notes converge, a detent tick on the stepped knob, tiered chimes, a
+  count-up score, canvas confetti, a best score per difficulty in `localStorage` and full keyboard play.
 - **Modern Angular.** Standalone components, signals, `OnPush`, `@defer` for the waveform lanes and a lazy
-  route for the game: the initial bundle is 488.7 kB (129.7 kB estimated transfer) and the game adds a
-  separate 43.4 kB chunk (11.9 kB) only when `/play` is opened. 387 specs.
+  route for the game: the initial bundle is 489.1 kB (129.8 kB estimated transfer) and the game adds a
+  separate 56.1 kB chunk (14.6 kB) only when `/play` is opened. 502 specs.
 - **First paint.** An inline pre-boot screen (brand mark and a loading line) covers the dark gap before
   Angular boots, and `og:*` tags give shared links a preview.
 
@@ -121,7 +125,7 @@ want **Download HQ**; see [docs/SETUP.md](docs/SETUP.md), [frontend/README.md](f
 ## Tests
 
 ```bash
-cd frontend && npm run test:ci   # 387 Jasmine specs in headless Chromium or Edge (CHROME_BIN)
+cd frontend && npm run test:ci   # 502 Jasmine specs in headless Chromium or Edge (CHROME_BIN)
 dotnet test backend/PitchShifterDemo.sln                  # backend, xUnit
 ```
 
