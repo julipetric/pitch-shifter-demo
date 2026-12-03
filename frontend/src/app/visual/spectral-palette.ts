@@ -8,16 +8,30 @@
  * brighter colour.
  */
 
-/** Lowest frequency on the scale; anything lower takes the first colour. */
-export const SPECTRAL_MIN_HZ = 50;
+/**
+ * Lowest frequency on the scale; anything lower takes the first colour. The scale covers five
+ * octaves, 40 Hz to 1.28 kHz: from the low E of a bass guitar (41 Hz) to the top of a voice or
+ * a lead line. The dominant frequency of music lies in that span, mostly on the bass and the
+ * melody, and a shift of an octave either way from a bass note at 82 Hz stays on the scale.
+ * Because the span is narrow, a shift of twelve semitones moves a colour a fifth of the way
+ * along the scale, far enough to change its hue.
+ */
+export const SPECTRAL_MIN_HZ = 40;
 /** Highest frequency on the scale; anything higher takes the last colour. */
-export const SPECTRAL_MAX_HZ = 10_000;
+export const SPECTRAL_MAX_HZ = 1280;
 
 /**
  * Colour stops from low to high frequency, evenly spaced along the scale. `styles.scss`
  * mirrors them as `--spectral-0` to `--spectral-4` for CSS gradients.
+ *
+ * The hue sweeps about 225 degrees, from azure through violet and hot pink to amber and
+ * yellow, so that every octave has its own colour and a pitch shift is visible at a glance.
+ * Lightness rises along the whole scale (OKLab L from 0.52 to 0.93), which keeps the low end
+ * legible on the graphite surfaces and lets the top glow like a light. The stops are about as
+ * vivid as sRGB allows at their lightness; the in-between colours are fitted to the gamut by
+ * reducing chroma.
  */
-export const SPECTRAL_STOPS = ['#6952db', '#b446d3', '#ef5395', '#ff9044', '#fce076'] as const;
+export const SPECTRAL_STOPS = ['#0071a3', '#7c4eff', '#fd32a5', '#ffb169', '#fdeb5d'] as const;
 
 /** Distance along the scale covered by one semitone. */
 export const SPECTRAL_POSITION_PER_SEMITONE = Math.log(2) / 12 / Math.log(SPECTRAL_MAX_HZ / SPECTRAL_MIN_HZ);
@@ -26,8 +40,14 @@ export type Rgb = readonly [number, number, number];
 
 type Oklab = readonly [number, number, number];
 
+/** Lightness, chroma and hue (degrees) in OKLCH, the polar form of OKLab. */
+type Oklch = readonly [number, number, number];
+
 /** Entries in the precomputed colour tables, which the canvas renderers read on every frame. */
 const LUT_SIZE = 256;
+/** Bisection steps that fit a colour to the gamut, and the rounding slack of linear channels. */
+const GAMUT_FIT_STEPS = 20;
+const GAMUT_TOLERANCE = 1e-4;
 
 const RGB_LUT: readonly Rgb[] = buildLut();
 const CSS_LUT: readonly string[] = RGB_LUT.map(([r, g, b]) => `rgb(${r} ${g} ${b})`);
@@ -64,9 +84,14 @@ function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 }
 
-/** Interpolates between the stops in OKLab, which keeps the blends free of muddy midpoints. */
+/**
+ * Interpolates between the stops in OKLCH: lightness, chroma and hue each change linearly, with
+ * the hue taking the short way round. Blending hue directly keeps the colours between two
+ * distant hues as vivid as the stops, where a blend in OKLab would pass through a dull middle.
+ * A blend can leave the sRGB gamut, so each colour gives up chroma until it fits.
+ */
 function buildLut(): Rgb[] {
-  const stops = SPECTRAL_STOPS.map((hex) => linearToOklab(hexToLinear(hex)));
+  const stops = SPECTRAL_STOPS.map((hex) => oklabToOklch(linearToOklab(hexToLinear(hex))));
   const segments = stops.length - 1;
   const lut: Rgb[] = [];
   for (let i = 0; i < LUT_SIZE; i++) {
@@ -75,14 +100,43 @@ function buildLut(): Rgb[] {
     const t = scaled - segment;
     const from = stops[segment];
     const to = stops[segment + 1];
-    const mixed: Oklab = [
+    const hueStep = ((((to[2] - from[2]) % 360) + 540) % 360) - 180;
+    const mixed: Oklch = [
       from[0] + (to[0] - from[0]) * t,
       from[1] + (to[1] - from[1]) * t,
-      from[2] + (to[2] - from[2]) * t,
+      (from[2] + hueStep * t + 360) % 360,
     ];
-    lut.push(linearToSrgb8(oklabToLinear(mixed)));
+    lut.push(linearToSrgb8(oklchToLinearInGamut(mixed)));
   }
   return lut;
+}
+
+/** Linear sRGB of `colour`, with its chroma reduced to the largest that sRGB can show. */
+function oklchToLinearInGamut(colour: Oklch): Rgb {
+  const [lightness, chroma, hue] = colour;
+  const linear = oklchToLinear(colour);
+  if (isInGamut(linear)) return linear;
+  let fits = 0;
+  let exceeds = chroma;
+  for (let step = 0; step < GAMUT_FIT_STEPS; step++) {
+    const middle = (fits + exceeds) / 2;
+    if (isInGamut(oklchToLinear([lightness, middle, hue]))) fits = middle;
+    else exceeds = middle;
+  }
+  return oklchToLinear([lightness, fits, hue]);
+}
+
+function isInGamut([r, g, b]: Rgb): boolean {
+  return [r, g, b].every((c) => c >= -GAMUT_TOLERANCE && c <= 1 + GAMUT_TOLERANCE);
+}
+
+function oklabToOklch([L, a, b]: Oklab): Oklch {
+  return [L, Math.hypot(a, b), ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360];
+}
+
+function oklchToLinear([L, C, h]: Oklch): Rgb {
+  const radians = (h * Math.PI) / 180;
+  return oklabToLinear([L, C * Math.cos(radians), C * Math.sin(radians)]);
 }
 
 function hexToLinear(hex: string): Rgb {

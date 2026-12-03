@@ -71,7 +71,7 @@ Neither knob makes a request. The tempo reaches the element as a playback rate, 
 
 ## Responsibilities and boundaries
 - **Frontend**: everything the listener hears or sees: playback, tempo, pitch, analysis, visuals and the game.
-- **Backend**: an on-demand, high-quality render of the track, stateless per request. Processed streams use MP3 for size and do not support range requests.
+- **Backend**: an on-demand, high-quality render of the track, stateless per request. The browser preview plays a 128 kbps copy of the track to keep the page light; the backend keeps the original 256 kbps file as the source of the render, which it encodes at 256 kbps. Processed streams use MP3 for size and do not support range requests.
 - **Processing layer**: the API's SoundTouch implementation sits behind `IAudioProcessor` so it can be replaced.
 
 ## Non-functional considerations

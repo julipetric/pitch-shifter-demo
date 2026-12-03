@@ -98,7 +98,7 @@ describe('PlaybackEngine', () => {
   describe('attaching', () => {
     it('plays the track file from the app origin, requested with CORS', () => {
       expect(srcUrl().origin).toBe(window.location.origin);
-      expect(srcUrl().pathname).toMatch(/\/audio\/maple-leaf-rag\.mp3$/);
+      expect(srcUrl().pathname).toMatch(/\/audio\/commercial\.mp3$/);
       expect(audio.crossOrigin).toBe('anonymous');
       expect(audio.volume).toBeCloseTo(DEFAULT_VOLUME, 5);
     });
@@ -178,7 +178,7 @@ describe('PlaybackEngine', () => {
       expect(audio.playbackRate).toBe(0.8);
       expect(audio.defaultPlaybackRate).toBe(0.8);
       expect(audio.preservesPitch).toBeTrue();
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(srcUrl().pathname).toMatch(/commercial\.mp3$/);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
@@ -240,7 +240,7 @@ describe('PlaybackEngine', () => {
 
       expect(audio.currentTime).toBe(25);
       expect(engine.currentTime()).toBe(50);
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(srcUrl().pathname).toMatch(/commercial\.mp3$/);
     });
 
     it('keeps seeks inside the recording', () => {
@@ -304,7 +304,7 @@ describe('PlaybackEngine', () => {
       engine.retry();
 
       expect(engine.hasPlaybackError()).toBeFalse();
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(srcUrl().pathname).toMatch(/commercial\.mp3$/);
       audio.metadata(100);
       expect(audio.currentTime).toBe(30);
     });
@@ -346,7 +346,7 @@ describe('PlaybackEngine', () => {
       });
 
       expect(Math.abs(cents(hz, A4 * Math.pow(2, 7 / 12)))).toBeLessThan(10);
-      expect(srcUrl().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(srcUrl().pathname).toMatch(/commercial\.mp3$/);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 

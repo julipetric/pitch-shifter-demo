@@ -10,6 +10,13 @@ public class SoundTouchAudioProcessor : IAudioProcessor
 {
     private const int FallbackBufferSize = 8192;
 
+    /// <summary>
+    /// Bitrate of the rendered MP3, in kbps. The render is the app's high-quality download, made
+    /// from the original 256 kbps sample, so it keeps that bitrate; the browser previews a
+    /// 128 kbps copy of the same recording.
+    /// </summary>
+    public const int OutputBitrateKbps = 256;
+
     public AudioStreamResult Process(WaveStream sourceStream, AudioProcessingParameters parameters, CancellationToken cancellationToken = default)
     {
         if (sourceStream is null) throw new ArgumentNullException(nameof(sourceStream));
@@ -68,7 +75,7 @@ public class SoundTouchAudioProcessor : IAudioProcessor
             var sampleProvider = soundTouchStream.ToSampleProvider();
             var pcmProvider = new SampleToWaveProvider16(sampleProvider);
 
-            using var mp3Writer = new LameMP3FileWriter(output, pcmProvider.WaveFormat, 128);
+            using var mp3Writer = new LameMP3FileWriter(output, pcmProvider.WaveFormat, OutputBitrateKbps);
             var bufferSize = pcmProvider.WaveFormat.AverageBytesPerSecond / 8;
             if (bufferSize <= 0)
                 bufferSize = FallbackBufferSize;

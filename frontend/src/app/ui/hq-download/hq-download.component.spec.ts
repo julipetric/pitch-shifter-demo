@@ -39,7 +39,7 @@ describe('HqDownloadComponent', () => {
   it('downloads the render of the current settings under the track name', () => {
     button().click();
 
-    expect(download).toHaveBeenCalledOnceWith('maple-leaf-rag', {
+    expect(download).toHaveBeenCalledOnceWith('commercial', {
       tempoPercent: 80,
       preservePitch: true,
       pitchSemitones: 5,

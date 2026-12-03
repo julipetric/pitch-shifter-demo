@@ -43,9 +43,10 @@ which is hosted on a free tier, so that one button can take about 20 seconds the
   confetti draw in `requestAnimationFrame` loops with pre-allocated buffers (no allocation per frame)
   that stop when nothing moves. The playhead is a CSS custom property read by a compositor-only
   `transform`.
-- **One colour scale for sound.** `spectral-palette.ts` maps 50 Hz–10 kHz logarithmically onto an
-  OKLab-interpolated scale whose lightness rises with frequency (a unit test guards it). Interface chrome
-  stays neutral, so colour always means pitch.
+- **One colour scale for sound.** `spectral-palette.ts` maps 40 Hz–1.28 kHz (five octaves)
+  logarithmically onto an OKLCH-interpolated scale, azure through violet and pink to yellow, whose
+  lightness rises with frequency (a unit test guards it), so a pitch shift visibly recolours the
+  Processed lane. Interface chrome stays neutral, so colour always means pitch.
 - **An accessible custom knob.** WAI-ARIA slider with drag, Shift for fine control, wheel, arrows, Page
   Up/Down, Home/End and double-click reset; spoken values such as "plus 7 semitones, perfect fifth up";
   forced-colours and reduced-motion support.
@@ -71,7 +72,7 @@ flowchart LR
     CV["Canvas<br/>spectrum, waveforms, glow, confetti"]
     GA["GameAudio<br/>oscillator voices"]
   end
-  MP3[("maple-leaf-rag.mp3<br/>static asset")]
+  MP3[("commercial.mp3<br/>static asset")]
   OUT(("Speakers"))
   subgraph Server["Optional: .NET 8 API"]
     API["/api/audio/stream, /health"]
@@ -161,12 +162,16 @@ runs the API, documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), with guide
 
 ## Sample audio
 
-The bundled track is *Maple Leaf Rag* (Scott Joplin, 1899), performed by the Strolling Strings of the
-United States Air Force Band. The recording is a work of the U.S. federal government and in the public
-domain; the composition's copyright has expired. Source: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Maple_Leaf_Rag_-_Strolling_Strings_-_United_States_Air_Force_Band.mp3),
-originally published by the [U.S. Air Force Band](https://www.music.af.mil/Multimedia/Music/Public-Domain-Music/).
+The bundled track is *Commercial* by Sub_Clair (Pixabay track 588311), used under the
+[Pixabay Content License](https://pixabay.com/service/license-summary/), which allows free use, including
+commercial use and modification, without attribution; the credit is given here as a courtesy. The
+recording is not covered by this repository's MIT license.
+
+The browser preview streams a 128 kbps copy (`frontend/public/audio/commercial.mp3`) to keep the page
+light. The backend keeps the original 256 kbps file as the source of the HQ render, which it encodes at
+256 kbps.
 See [`backend/pitch-shifter-demo-backend/Content/Samples/README.md`](backend/pitch-shifter-demo-backend/Content/Samples/README.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Julian Petric. The bundled recording is in the public domain (see above).
+[MIT](LICENSE) © 2026 Julian Petric. The bundled recording is under the Pixabay Content License (see above).

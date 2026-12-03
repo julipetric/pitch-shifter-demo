@@ -30,7 +30,7 @@ Everything but "Download HQ" works without a backend. For that button, start the
 
 ```
 public/
-├── audio/maple-leaf-rag.mp3         the track, served as a static file
+├── audio/commercial.mp3             the 128 kbps preview of the track, a static file
 ├── favicon.*, og-image.png          icons and the link-preview image
 └── staticwebapp.config.json         Azure Static Web Apps: unknown paths fall back to index.html
 scripts/build-worklets.mjs           type-checks and bundles the AudioWorklet into a string module
@@ -93,8 +93,8 @@ src/
   presets) sit side by side from 1180 px, so the controls and the waveforms they change are always in
   view together. Narrower screens put the deck under the stage, as a faceplate on tablets and as one
   column on phones.
-- **Colour means frequency.** `visual/spectral-palette.ts` maps 50 Hz–10 kHz logarithmically onto
-  the spectral stops (OKLab interpolation, lightness rising with frequency) and precomputes a lookup
+- **Colour means frequency.** `visual/spectral-palette.ts` maps 40 Hz–1.28 kHz (five octaves) logarithmically onto
+  the spectral stops (OKLCH interpolation, azure to yellow, lightness rising with frequency) and precomputes a lookup
   table for the canvases. Chrome stays neutral; saturated colour appears only where it encodes sound.
 - **Type:** Oxanium for the wordmark, readouts and timecodes (its figures share one width), Barlow for
   interface text. Both are self-hosted from `@fontsource` packages listed under `styles` in

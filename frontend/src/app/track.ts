@@ -1,9 +1,9 @@
 /** A recording the player can load, served as a static file next to the app. */
 export interface Track {
   readonly title: string;
-  /** Composer, year and performers, shown under the title. */
+  /** Artist and source, shown under the title. */
   readonly credit: string;
-  /** Composer, performers and licence, phrased to follow the title in the footer. */
+  /** Artist, source and licence, phrased to follow the title in the footer. */
   readonly attribution: string;
   /**
    * Path of the audio file relative to the document's base URL (`<base href>`), so the app
@@ -17,9 +17,9 @@ export interface Track {
 
 /** The track the player opens with. The API renders the same recording for downloads. */
 export const DEFAULT_TRACK: Track = {
-  title: 'Maple Leaf Rag',
-  credit: 'Scott Joplin, 1899. Played by the U.S. Air Force Band Strolling Strings.',
-  attribution: 'by Scott Joplin, played by the U.S. Air Force Band. Public domain.',
-  url: 'audio/maple-leaf-rag.mp3',
-  fileStem: 'maple-leaf-rag',
+  title: 'Commercial',
+  credit: 'Sub_Clair · Pixabay',
+  attribution: 'by Sub_Clair, from Pixabay. Pixabay Content License.',
+  url: 'audio/commercial.mp3',
+  fileStem: 'commercial',
 };

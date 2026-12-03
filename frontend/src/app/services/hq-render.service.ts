@@ -17,7 +17,7 @@ export const OBJECT_URL_LIFETIME_MS = 10_000;
 
 /**
  * File name of a render: the track's stem and what was changed, for example
- * `maple-leaf-rag_tempo-80_pitch-up-5st.mp3` or `maple-leaf-rag_tempo-60_tape.mp3`.
+ * `commercial_tempo-80_pitch-up-5st.mp3` or `commercial_tempo-60_tape.mp3`.
  */
 export function hqRenderFileName(stem: string, params: AudioProcessingParams): string {
   const parts = [stem];

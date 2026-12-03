@@ -16,7 +16,7 @@ import {
   spectralPositionToFrequency,
 } from '../../visual/spectral-palette';
 
-/** Bars across the spectral scale, each covering about 1.9 semitones. */
+/** Bars across the spectral scale, each covering about 1.25 semitones. */
 const BAR_COUNT = 48;
 /** Height of a bar at rest, as a share of the full height: enough to show its colour. */
 export const SPECTRUM_REST_HEIGHT = 0.16;
@@ -57,9 +57,9 @@ interface AxisLabel {
 }
 
 const AXIS_LABELS: readonly AxisLabel[] = [
-  axisLabel(100, '100 Hz'),
-  axisLabel(1_000, '1 kHz'),
-  axisLabel(10_000, '10 kHz'),
+  axisLabel(40, '40 Hz'),
+  axisLabel(320, '320 Hz'),
+  axisLabel(1_280, '1.28 kHz'),
 ];
 
 /** Bar placement in device pixels, recomputed when the canvas resizes. */
@@ -94,7 +94,7 @@ interface Bands {
 
 /**
  * A compact live spectrum that doubles as the colour legend of the waveforms: bars spaced
- * logarithmically from 50 Hz to 10 kHz, each in the spectral colour of its band.
+ * logarithmically from 40 Hz to 1.28 kHz, each in the spectral colour of its band.
  *
  * Without an analyser, or once `active` turns false and the bars have settled, it shows low
  * bars in their colours and stops its frame loop. Frames run outside the Angular zone, so the

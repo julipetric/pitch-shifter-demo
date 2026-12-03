@@ -54,8 +54,8 @@ A silent window has no finite magnitude, so it reports 0 Hz.
 
 Colours come from `visual/spectral-palette.ts`, the scale every audio-derived colour in the app uses:
 
-- `frequencyToSpectralPosition(hz)` places a frequency on a **logarithmic scale from 50 Hz (0) to 10 kHz (1)**. Every octave covers the same distance, about 0.13, so a pitch shift moves the colours of a track by the same amount whatever its register. Frequencies at or below 50 Hz, including the 0 Hz of silence, sit at the low end.
-- `spectralColor(position)` returns a cached CSS colour from a 256-entry lookup table that runs violet, magenta, orange, gold, with lightness rising along the scale.
+- `frequencyToSpectralPosition(hz)` places a frequency on a **logarithmic scale from 40 Hz (0) to 1.28 kHz (1)**: five octaves, from the low E of a bass guitar to the top of a voice, which is where the dominant frequencies of music lie. Every octave covers the same distance, 0.2, so a pitch shift moves the colours of a track by the same amount whatever its register, and a shift of twelve semitones is large enough to change a colour's hue. Frequencies at or below 40 Hz, including the 0 Hz of silence, sit at the low end.
+- `spectralColor(position)` returns a cached CSS colour from a 256-entry lookup table that runs azure, violet, hot pink, amber, yellow, with lightness rising along the scale.
 
 The waveform view draws each analysed segment in `spectralColor(frequencyToSpectralPosition(hz) + shift)` and segments not analysed yet in the neutral `#3b3b4d` (`--c-line-strong`), so the colour sweeps across the track as chunks complete. `shift` is 0 on the original lane; on the processed lane it is the processing's pitch change in semitones times `SPECTRAL_POSITION_PER_SEMITONE`, so the processed lane shows the same bars in the colours of the processed pitch. Silent segments (0 Hz) stay at the low end. With the 8 kHz decode the reported frequencies lie between 0 Hz and 4 kHz, which covers the dominant frequencies of music: the bass and the voices.
 

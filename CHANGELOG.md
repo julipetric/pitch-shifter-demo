@@ -5,10 +5,16 @@ All notable changes to this project are documented here.
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/). Entries are grouped by
 milestone and dated from the git history.
 
+## [2026-12-03] A wider spectral scale
+
+### Changed
+- `visual/spectral-palette.ts`: the colour scale spans five octaves (40 Hz–1.28 kHz) and sweeps about 225 degrees of hue, azure through violet and hot pink to amber and yellow, interpolated in OKLCH with lightness rising with frequency. A pitch shift now recolours the Processed lane clearly: the mean colour difference (OKLab ΔE) for ±12 semitones is about 2.4 times what it was. The spectrum's axis reads 40 Hz, 320 Hz and 1.28 kHz, and the CSS gradient blends in OKLCH too.
+- The bundled track is *Commercial* by Sub_Clair (Pixabay Content License); `public/audio/commercial.mp3`, a 128 kbps copy, replaces the previous recording; the backend keeps the original 256 kbps file for the HQ render.
+
 ## [2026-12-02] In-browser playback, real-time pitch, Pitch Match and presentation polish
 
 ### Added
-- A client-side playback engine (`PlaybackEngine`): the player plays the track from a static file (`public/audio/maple-leaf-rag.mp3`) and applies tempo through `playbackRate` and `preservesPitch`, so tempo and tape mode change instantly and need no request.
+- A client-side playback engine (`PlaybackEngine`): the player plays the track from a static file (`public/audio/commercial.mp3`) and applies tempo through `playbackRate` and `preservesPitch`, so tempo and tape mode change instantly and need no request.
 - A real-time pitch shifter written for this project (`src/app/dsp`): two Hann-windowed grains on a circular buffer with correlation-aligned restarts, Catmull-Rom interpolation, 20 ms parameter smoothing and a click-free bypass, wrapped in an `AudioWorklet` that `scripts/build-worklets.mjs` bundles into a string module (loaded through a Blob URL). The pitch knob is disabled where `AudioWorklet` is unavailable.
 - Pitch Match at `/play`: five rounds of tuning a knob to a synthesised target, scored to the cent, with a signal state machine, Web Audio voices, canvas confetti, a count-up score, a best score in `localStorage` and full keyboard play. The route is lazy and adds a separate chunk to the build.
 - `BackendStatusService` and the topbar status ("HQ renderer ready / waking up / resting"), and `HqRenderService` with a "Download HQ" button that saves the server's SoundTouch render.

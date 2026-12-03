@@ -135,24 +135,26 @@ describe('SpectrumAnalyzerComponent', () => {
     await create();
 
     expect(canvas().getAttribute('role')).toBe('img');
-    expect(canvas().getAttribute('aria-label')).toBe('Live frequency spectrum, low to high: violet to gold');
+    expect(canvas().getAttribute('aria-label')).toBe('Live frequency spectrum, low to high: azure to yellow');
   });
 
-  it('labels 100 Hz, 1 kHz and 10 kHz at their places on the scale, inside its box', async () => {
+  it('labels 40 Hz, 320 Hz and 1.28 kHz at their places on the scale, inside its box', async () => {
     await create();
     const box = host().getBoundingClientRect();
     const labels = Array.from(host().querySelectorAll<HTMLElement>('.axis-label'));
 
-    expect(labels.map((label) => label.textContent?.trim())).toEqual(['100 Hz', '1 kHz', '10 kHz']);
+    expect(labels.map((label) => label.textContent?.trim())).toEqual(['40 Hz', '320 Hz', '1.28 kHz']);
 
-    const [hundred, thousand, tenThousand] = labels.map((label) => label.getBoundingClientRect());
-    expect(centre(hundred) - box.left).toBeCloseTo(frequencyToSpectralPosition(100) * WIDTH, 0);
-    expect(centre(thousand) - box.left).toBeCloseTo(frequencyToSpectralPosition(1000) * WIDTH, 0);
-    expect(tenThousand.right).toBeCloseTo(box.right, 0);
-    for (const rect of [hundred, thousand, tenThousand]) {
-      expect(rect.left).toBeGreaterThanOrEqual(box.left);
+    const rects = labels.map((label) => label.getBoundingClientRect());
+    const [first, second, last] = rects;
+    expect(first.left).toBeCloseTo(box.left, 0);
+    expect(centre(second) - box.left).toBeCloseTo(frequencyToSpectralPosition(320) * WIDTH, 0);
+    expect(last.right).toBeCloseTo(box.right, 0);
+    for (const rect of rects) {
+      expect(rect.left).toBeGreaterThanOrEqual(box.left - 0.5);
       expect(rect.right).toBeLessThanOrEqual(box.right + 0.5);
     }
+    for (let i = 1; i < rects.length; i++) expect(rects[i].left).toBeGreaterThan(rects[i - 1].right);
   });
 
   it('sizes its bitmap to its box in device pixels, taking the height from --spectrum-height', async () => {

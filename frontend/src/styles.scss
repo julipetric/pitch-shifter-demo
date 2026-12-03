@@ -22,13 +22,14 @@
   // Spectral scale, low to high frequency. Colour encodes frequency everywhere in the app:
   // lightness rises along the scale, so a higher pitch always reads as a brighter colour.
   // Mirrors SPECTRAL_STOPS in app/visual/spectral-palette.ts, which colours the canvases.
-  --spectral-0: #6952db;
-  --spectral-1: #b446d3;
-  --spectral-2: #ef5395;
-  --spectral-3: #ff9044;
-  --spectral-4: #fce076;
+  // The gradient blends in OKLCH, as the canvases do, so its hues stay as vivid as the stops.
+  --spectral-0: #0071a3;
+  --spectral-1: #7c4eff;
+  --spectral-2: #fd32a5;
+  --spectral-3: #ffb169;
+  --spectral-4: #fdeb5d;
   --spectral-gradient: linear-gradient(
-    90deg,
+    90deg in oklch,
     var(--spectral-0),
     var(--spectral-1),
     var(--spectral-2),

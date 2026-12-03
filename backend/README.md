@@ -58,7 +58,7 @@ Responses:
 
 - **Neutral parameters** (`tempoPercent=100`, `pitchSemitones=0`): the sample file itself, with its own
   content type and HTTP range support.
-- **Anything else**: a freshly encoded `audio/mpeg` (128 kbps MP3) stream written as it is produced. It
+- **Anything else**: a freshly encoded `audio/mpeg` (256 kbps MP3, the bitrate of the bundled original) stream written as it is produced. It
   has no range support; to seek, request a new stream with `startSeconds`.
 - **Metadata**: `{ "sourceDurationSeconds": ..., "processedDurationSeconds": ... }`, where the processed
   duration is the source duration divided by `tempoPercent / 100`.

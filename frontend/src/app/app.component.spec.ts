@@ -52,7 +52,7 @@ describe('AppComponent', () => {
       expect(query('.game-link')?.getAttribute('href')).toBe('/play');
       expect(query('.shortcuts-button')).not.toBeNull();
       expect(query('app-backend-status')).not.toBeNull();
-      expect(query('.footer cite')?.textContent).toContain('Maple Leaf Rag');
+      expect(query('.footer cite')?.textContent).toContain('Commercial');
       expect(footerLinks()).toEqual(['API reference', 'Source code']);
     });
 

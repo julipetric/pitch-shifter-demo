@@ -77,7 +77,7 @@ describe('PlayerComponent', () => {
   });
 
   it('shows the track', () => {
-    expect(query('.track-title').textContent).toContain('Maple Leaf Rag');
+    expect(query('.track-title').textContent).toContain('Commercial');
   });
 
   it('starts paused with neutral controls and an empty processed lane', () => {
@@ -110,7 +110,7 @@ describe('PlayerComponent', () => {
 
   it('plays the track file from its own origin, without the API', () => {
     expect(audioSrc().origin).toBe(window.location.origin);
-    expect(audioSrc().pathname).toMatch(/\/audio\/maple-leaf-rag\.mp3$/);
+    expect(audioSrc().pathname).toMatch(/\/audio\/commercial\.mp3$/);
     expect(audio().crossOrigin).toBe('anonymous');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -137,7 +137,7 @@ describe('PlayerComponent', () => {
       render();
 
       expect(srcSetter.calls.count()).toBe(loads + 1);
-      expect(audioSrc().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(audioSrc().pathname).toMatch(/commercial\.mp3$/);
       expect(query('[role="alert"]')).toBeNull();
     });
   });
@@ -229,7 +229,7 @@ describe('PlayerComponent', () => {
       render();
 
       expect(engine.pitchSemitones()).toBe(5);
-      expect(audioSrc().pathname).toMatch(/maple-leaf-rag\.mp3$/);
+      expect(audioSrc().pathname).toMatch(/commercial\.mp3$/);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 

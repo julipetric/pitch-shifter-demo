@@ -140,7 +140,7 @@ export class PlayerComponent implements AfterViewInit {
   /** Tooltip of the pitch control where the browser cannot shift pitch at constant tempo. */
   readonly pitchUnavailableReason =
     'Pitch shifting runs in an AudioWorklet, which this browser doesn’t offer. Tempo and tape mode still work.';
-  /** The pitch control spans the whole spectral scale: an octave down is violet, an octave up gold. */
+  /** The pitch control spans the whole spectral scale: an octave down is azure, an octave up yellow. */
   readonly pitchAccent = computed(() => pitchColor(this.pitchDisplayValue()));
   readonly preserveHint = computed(() =>
     this.engine.preservePitch() ? 'Tempo changes keep the original key.' : 'Pitch follows tempo, like a tape machine.',
